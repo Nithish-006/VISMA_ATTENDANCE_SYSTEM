@@ -6,7 +6,7 @@
     <title>{% block title %}Visma Attendance System{% endblock %}</title>
     <link rel="icon" type="image/png" href="{{ url_for('static', filename='logo.png') }}">
     <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
-    <meta name="theme-color" content="#F0EEE6">
+    <meta name="theme-color" content="#F3F1EB">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-title" content="Visma">
     <link rel="apple-touch-icon" href="{{ url_for('static', filename='logo.png') }}">
@@ -14,8 +14,12 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <!-- Type: Inter (UI/body/display) · Newsreader (VISMA wordmark) -->
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=20261127b">
     {% block extra_css %}{% endblock %}
+    <!-- Glassmorphism (same layers as VISMA - AGGREGATOR): glass.css frosts
+         the surfaces, ambient.css (last) paints the coloured ground behind. -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/glass.css') }}?v=20261127b">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/ambient.css') }}?v=20261127b">
 </head>
 <body>
     {% block content %}{% endblock %}

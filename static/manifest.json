@@ -4,8 +4,8 @@
   "description": "Factory worker attendance and salary management system",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#ffffff",
-  "theme_color": "#1a1a2e",
+  "background_color": "#F3F1EB",
+  "theme_color": "#F3F1EB",
   "icons": [
     {
       "src": "/static/logo.png",

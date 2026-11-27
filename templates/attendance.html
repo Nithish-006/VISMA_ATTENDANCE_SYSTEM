@@ -5,10 +5,10 @@
 {% block content %}
 <style>
     /* Share Attendance modal — preview of the WhatsApp message + actions */
-    .share-hint { margin: 0 0 0.75rem; color: var(--text-muted, #6b6b6b); font-size: 0.9rem; }
+    .share-hint { margin: 0 0 0.75rem; color: var(--text-tertiary); font-size: 0.9rem; }
     .share-preview {
-        background: var(--surface-soft, #f6f4ee);
-        border: 1px solid var(--border, #e3ded2);
+        background: var(--bg-tertiary);
+        border: 1px solid var(--border-light);
         border-radius: 10px;
         padding: 0.85rem 1rem;
         margin: 0 0 1rem;
@@ -19,7 +19,7 @@
         font-family: var(--font-sans);
         font-size: 0.82rem;
         line-height: 1.5;
-        color: var(--text, #2b2b2b);
+        color: var(--text-primary);
     }
     .share-actions { display: flex; gap: 0.6rem; }
     .share-actions .btn {
@@ -43,7 +43,7 @@
     .group-by-label { font-size: 0.85rem; color: var(--text-secondary); }
     .group-by-toggle {
         display: inline-flex;
-        background: var(--bg-tertiary);
+        background: var(--glass-well, var(--bg-tertiary));
         border-radius: 999px;
         padding: 4px;
         gap: 4px;
@@ -59,15 +59,16 @@
         cursor: pointer;
         transition: background 0.15s ease, color 0.15s ease;
     }
-    .group-by-btn:hover { color: var(--accent); }
+    .group-by-btn:hover { color: var(--accent-text); }
     .group-by-btn.active {
-        background: var(--accent);
+        background: var(--accent-fill);
         color: #fff;
         font-weight: 600;
     }
     .group-breakdown { display: flex; flex-direction: column; gap: 0.5rem; }
     .group-card {
-        background: var(--bg-primary);
+        background: var(--glass-card, var(--bg-primary));
+        box-shadow: var(--glass-edge, none), var(--glass-shadow, none);
         border: 1px solid var(--border-light);
         border-radius: 10px;
         overflow: hidden;
@@ -85,7 +86,7 @@
     .group-card-summary::-webkit-details-marker { display: none; }
     .group-card-summary::before {
         content: '▸';
-        color: var(--accent);
+        color: var(--accent-text);
         margin-right: 0.1rem;
         transition: transform 0.15s;
     }
@@ -111,13 +112,13 @@
         text-transform: uppercase;
         letter-spacing: 0.03em;
         background: var(--accent-light);
-        border: 1px solid var(--accent-light);
+        border: 1px solid var(--accent);
         border-radius: 6px;
         padding: 0.05rem 0.4rem;
-        color: var(--accent);
+        color: var(--accent-text);
     }
     .gm-meta { margin-left: auto; display: flex; gap: 0.6rem; font-size: 0.8rem; color: var(--text-secondary); }
-    .gm-ot { color: var(--accent); }
+    .gm-ot { color: var(--accent-text); }
 
     /* Current Workers — heads per team, split by designation */
     .summary-current { display: flex; flex-direction: column; gap: 0.85rem; }
@@ -130,10 +131,11 @@
         color: var(--text-secondary);
         cursor: pointer;
     }
-    .current-chip.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .current-chip.active { background: var(--accent-fill); border-color: var(--accent-fill); color: #fff; }
 
     .current-team {
-        background: var(--bg-primary);
+        background: var(--glass-card, var(--bg-primary));
+        box-shadow: var(--glass-edge, none), var(--glass-shadow, none);
         border: 1px solid var(--border-light);
         border-radius: 12px;
         overflow: hidden;
@@ -149,14 +151,14 @@
     .current-team-head { display: flex; align-items: center; gap: 0.6rem; }
     .current-team-head::before {
         content: '▸';
-        color: var(--accent);
+        color: var(--accent-text);
         flex-shrink: 0;
         transition: transform 0.15s;
     }
     .current-team[open] .current-team-head::before { transform: rotate(90deg); }
     .team-block-name { flex: 1; font-weight: 700; font-size: 1.02rem; color: var(--text-primary); }
     .team-head-count { font-size: 0.82rem; color: var(--text-secondary); white-space: nowrap; }
-    .team-head-count strong { color: var(--accent); font-size: 0.98rem; }
+    .team-head-count strong { color: var(--accent-text); font-size: 0.98rem; }
 
     .current-role-bars { display: flex; flex-direction: column; gap: 0.45rem; margin-top: 0.7rem; }
 
@@ -179,7 +181,8 @@
         gap: 0.5rem;
     }
     .co-chip {
-        background: var(--bg-primary);
+        background: var(--glass-card, var(--bg-primary));
+        box-shadow: var(--glass-edge, none), var(--glass-shadow, none);
         border: 1px solid var(--border-light);
         border-radius: 12px;
         padding: 0.7rem 0.8rem;
@@ -187,7 +190,7 @@
     }
     .co-chip.co-total { background: var(--accent-light); border-color: var(--accent); }
     .co-count { font-size: 1.4rem; font-weight: 700; color: var(--text-primary); line-height: 1.1; }
-    .co-chip.co-total .co-count { color: var(--accent); }
+    .co-chip.co-total .co-count { color: var(--accent-text); }
     .co-label {
         font-size: 0.7rem; font-weight: 600; text-transform: uppercase;
         letter-spacing: 0.03em; color: var(--text-secondary); margin-top: 0.25rem;
@@ -198,7 +201,8 @@
     .co-chip.co-active { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-light); }
 
     .designation-drill {
-        background: var(--bg-primary);
+        background: var(--glass-card, var(--bg-primary));
+        box-shadow: var(--glass-edge, none), var(--glass-shadow, none);
         border: 1px solid var(--border-light);
         border-radius: 12px;
         padding: 0.85rem 1rem;

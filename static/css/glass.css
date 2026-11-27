@@ -1,0 +1,276 @@
+/* ============================================================================
+   glass.css - THE MATERIAL
+   ----------------------------------------------------------------------------
+   Ported from VISMA - AGGREGATOR (static/glass.css). Loaded after style.css
+   and before ambient.css. ambient.css paints the coloured ground; this file
+   turns the app's surfaces into frosted glass over it.
+
+   THE RULES THIS FILE KEEPS (all learned by rendering, in the aggregator):
+
+   1. It repaints FILLS only. Borders stay style.css's 3:1 tokens, so every
+      boundary still reads on an ordinary LCD. The glass edge is an inset
+      highlight drawn INSIDE that border, never a replacement for it.
+   2. Fills stay light enough that text contrast is unchanged in practice.
+   3. backdrop-filter goes on a short list of large surfaces - chrome,
+      panels, modals, menus - never on repeated rows or cards. Those get
+      translucency without blur: over a soft ground the two look the same,
+      and the row version costs nothing.
+   4. backdrop-filter makes its element the containing block for
+      position:fixed descendants and its own stacking context. The custom
+      dropdown (.cs-panel) is portaled to <body>, so it is safe; the project
+      combobox (.combo-list) is absolute inside .mark-entry-card, so that
+      card is lifted above the rows that follow it (below).
+   5. Only glass a surface that HAS a border at that width - borderless glass
+      shows as an edgeless box. style.css turns several panels borderless on
+      phones, so those are scoped to the widths where they are panels.
+   6. No !important. The file wins by load order; where a style.css rule is
+      more specific, the selector here matches that specificity.
+   7. Reduced transparency, increased contrast and browsers without
+      backdrop-filter fall back to solid surfaces (bottom).
+   ============================================================================ */
+
+:root {
+    /* Weights of the same material. Chrome is the most transparent; panels
+       carry text and tables so sit a step more opaque; modals float over a
+       dark scrim and are the most solid. */
+    --glass-chrome:  linear-gradient(180deg, rgba(255, 255, 255, 0.58) 0%, rgba(255, 255, 255, 0.40) 100%);
+    --glass-panel:   linear-gradient(150deg, rgba(255, 255, 255, 0.62) 0%, rgba(255, 255, 255, 0.38) 100%);
+    --glass-card:    linear-gradient(150deg, rgba(255, 255, 255, 0.72) 0%, rgba(255, 255, 255, 0.46) 100%);
+    --glass-modal:   linear-gradient(160deg, rgba(255, 255, 255, 0.97) 0%, rgba(255, 255, 255, 0.91) 100%);
+    --glass-menu:    rgba(255, 255, 255, 0.92);
+    --glass-soft:    rgba(236, 233, 225, 0.55);     /* inner heads, wells */
+    --glass-well:    rgba(214, 209, 197, 0.45);     /* segmented-control track */
+
+    --glass-blur:        blur(22px) saturate(165%);
+    /* brightness() lifts what is behind before it is blurred, so a sheet over
+       the dark modal scrim reads as light glass instead of muddy grey. */
+    --glass-blur-strong: blur(32px) saturate(180%) brightness(1.35);
+
+    /* Light catching the top edge + a faint inner rim, drawn inside the
+       element so its own 3:1 border is untouched. */
+    --glass-edge:   inset 0 1px 0 rgba(255, 255, 255, 0.90), inset 0 0 0 1px rgba(255, 255, 255, 0.28);
+    --glass-shadow: 0 1px 2px rgba(31, 30, 29, 0.05), 0 10px 30px -12px rgba(31, 30, 29, 0.16);
+    --glass-shadow-float: 0 24px 60px -16px rgba(31, 30, 29, 0.32);
+}
+
+/* The page wrappers paint their own opaque ivory, which would cover the
+   ambient field. Keep ivory on html/body (the paper the colour sits on) and
+   let the wrappers go clear. */
+html, body { background-color: var(--bg-secondary); }
+.page-container,
+.landing-page { background: transparent; }
+
+
+/* ============================================================================
+   CHROME - the sticky page header
+   ============================================================================ */
+.page-header {
+    background: var(--glass-chrome);
+    -webkit-backdrop-filter: var(--glass-blur);
+    backdrop-filter: var(--glass-blur);
+    box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.55), 0 6px 24px -14px rgba(31, 30, 29, 0.18);
+}
+
+/* Segmented controls: a translucent well instead of a solid tertiary slab,
+   so they belong to the glass they sit on. The active segment stays solid
+   white (style.css), which is what carries the label contrast. */
+.tab-switcher,
+.summary-mode-toggle,
+.mark-day-toggle,
+.pay-type-toggle {
+    background: var(--glass-well);
+}
+
+
+/* ============================================================================
+   PANELS - the large content surfaces (blurred)
+   ============================================================================ */
+.supervisor-bar,
+.summary-filters,
+.mark-entry-card,
+.absent-details,
+.daily-breakdown-table-wrap {      /* stays a framed table on phones too */
+    background: var(--glass-panel);
+    -webkit-backdrop-filter: var(--glass-blur);
+    backdrop-filter: var(--glass-blur);
+    box-shadow: var(--glass-edge), var(--glass-shadow);
+}
+
+/* Rule 4: each panel is now its own stacking context. Lift the ones that
+   hold a dropdown above the content that follows them. */
+.supervisor-bar,
+.summary-filters,
+.mark-entry-card {
+    position: relative;
+    z-index: 5;
+}
+
+/* Salary months + worker-pay tables: framed panels on desktop; on phones
+   the rows are their own cards and the frame is dropped (style.css). */
+@media (min-width: 769px) {
+    .edit-section:not(.edit-section-archived),
+    .month-section,
+    .worker-summary-table-wrap,
+    .edit-table-wrap {
+        background: var(--glass-panel);
+        -webkit-backdrop-filter: var(--glass-blur);
+        backdrop-filter: var(--glass-blur);
+        box-shadow: var(--glass-edge), var(--glass-shadow);
+    }
+    /* A table wrap inside an already-glass section: tint, not a second blur. */
+    .edit-section .edit-table-wrap,
+    .month-section .worker-summary-table-wrap {
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+        background: rgba(255, 255, 255, 0.30);
+        box-shadow: none;
+    }
+    /* Archived workers stay a sunken, quieter well. */
+    .edit-section-archived {
+        background: var(--glass-soft);
+    }
+}
+
+/* Head bars inside a panel: a tint, not a second blur. */
+.edit-title,
+.month-header,
+th,
+.edit-table th,
+.worker-summary-table th,
+.history-table th {
+    background: var(--glass-soft);
+}
+
+
+/* ============================================================================
+   CARDS - repeated, small. Translucency, no blur (rule 3).
+   More specific state rules in style.css (.worker-card.marked,
+   .salary-card.needs-salary, :hover tints) still win, exactly as before.
+   ============================================================================ */
+.worker-card,
+.marked-row,
+.salary-card,
+.period-worker-card,
+.summary-card,
+.summary-stat-card,
+.project-breakdown-card {
+    background: var(--glass-card);
+    box-shadow: var(--glass-edge), var(--glass-shadow);
+}
+
+/* Phone: table rows become their own cards (style.css, max-width 768px). */
+@media (max-width: 768px) {
+    .edit-table tr,
+    .worker-summary-table tr {
+        background: var(--glass-card);
+        box-shadow: var(--glass-edge), var(--glass-shadow);
+    }
+}
+
+
+/* ============================================================================
+   LANDING - module tiles as hue-tinted glass (the aggregator's hub tiles)
+   ----------------------------------------------------------------------------
+   Were solid coral / slate blocks with white labels (white on coral was only
+   3.1:1). Now a wash of the module's hue in glass with dark labels, like the
+   aggregator's hub. Selectors match style.css's :first-child / :nth-child
+   specificity so load order decides.
+   ============================================================================ */
+.module-card:first-child,
+.module-card:nth-child(2) {
+    background: color-mix(in srgb, var(--hue) 22%, rgba(255, 255, 255, 0.55));
+    border: 1px solid color-mix(in srgb, var(--hue) 85%, var(--text-primary));
+    -webkit-backdrop-filter: var(--glass-blur);
+    backdrop-filter: var(--glass-blur);
+    box-shadow: var(--glass-edge), var(--glass-shadow);
+}
+.module-card:first-child  { --hue: #D97757; }   /* Attendance - coral */
+.module-card:nth-child(2) { --hue: #0E8C8C; }   /* Salary - teal      */
+
+.module-card:first-child:hover,
+.module-card:nth-child(2):hover {
+    background: color-mix(in srgb, var(--hue) 30%, rgba(255, 255, 255, 0.62));
+    box-shadow: var(--glass-edge), var(--glass-shadow-float);
+}
+
+.module-card:first-child .module-name,
+.module-card:nth-child(2) .module-name { color: var(--text-primary); }
+.module-card:first-child .module-desc,
+.module-card:nth-child(2) .module-desc { color: var(--text-secondary); }
+
+/* Icon + arrow: a white chip with the hue's ink (hue darkened to ~7:1). */
+.module-card .module-icon-wrap,
+.module-card:nth-child(2) .module-icon-wrap,
+.module-card .module-arrow {
+    background: rgba(255, 255, 255, 0.78);
+    border: 1px solid color-mix(in srgb, var(--hue) 70%, var(--text-primary));
+    color: color-mix(in srgb, var(--hue) 62%, #000);
+}
+.module-card:first-child:hover .module-icon-wrap,
+.module-card:nth-child(2):hover .module-icon-wrap,
+.module-card:first-child:hover .module-arrow,
+.module-card:nth-child(2):hover .module-arrow {
+    background: #FFFFFF;
+    color: color-mix(in srgb, var(--hue) 62%, #000);
+}
+
+.brand-logo { border-color: var(--border-light); }
+
+
+/* ============================================================================
+   MODALS & MENUS - float over content, so they get the strongest frost
+   ============================================================================ */
+/* Dialogs are forms over a dark scrim: a dense fill, the glass reads in the
+   frosted edge rather than in see-through. */
+.modal-content {
+    background: var(--glass-modal);
+    -webkit-backdrop-filter: var(--glass-blur-strong);
+    backdrop-filter: var(--glass-blur-strong);
+    box-shadow: var(--glass-edge), var(--glass-shadow-float);
+}
+
+/* The custom dropdown is portaled to <body>, so it can blur safely. */
+.cs-panel {
+    background: var(--glass-menu);
+    -webkit-backdrop-filter: var(--glass-blur);
+    backdrop-filter: var(--glass-blur);
+    box-shadow: var(--glass-edge), var(--glass-shadow-float);
+}
+/* The project combobox lives inside the (already glass) entry card: its
+   blur would only see the card, so it gets a near-solid fill instead. */
+.combo-list {
+    background: rgba(255, 255, 255, 0.97);
+    box-shadow: var(--glass-edge), var(--glass-shadow-float);
+}
+
+
+/* ============================================================================
+   FALLBACKS (rule 7)
+   ============================================================================ */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    :root {
+        --glass-chrome: #FFFFFF;
+        --glass-panel:  #FFFFFF;
+        --glass-card:   #FFFFFF;
+        --glass-modal:  #FFFFFF;
+        --glass-menu:   #FFFFFF;
+        --glass-soft:   var(--bg-tertiary);
+        --glass-well:   var(--bg-tertiary);
+    }
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+    :root {
+        --glass-chrome: #FFFFFF;
+        --glass-panel:  #FFFFFF;
+        --glass-card:   #FFFFFF;
+        --glass-modal:  #FFFFFF;
+        --glass-menu:   #FFFFFF;
+        --glass-soft:   var(--bg-tertiary);
+        --glass-well:   var(--bg-tertiary);
+        --glass-blur:        none;
+        --glass-blur-strong: none;
+    }
+    .module-card:first-child,
+    .module-card:nth-child(2) { background: color-mix(in srgb, var(--hue) 26%, var(--bg-secondary)); }
+}

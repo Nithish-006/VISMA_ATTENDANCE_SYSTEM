@@ -9,45 +9,76 @@
    Only color + type are re-skinned; structure & radii stay original.
    ============================================ */
 :root {
-    --bg-primary: #FCFBF8;       /* cards — warm white */
-    --bg-secondary: #F0EEE6;     /* page — Anthropic ivory/cloud */
-    --bg-tertiary: #E9E6DA;      /* sunken / hover */
-    --bg-glass: rgba(240, 238, 230, 0.92);
-    --text-primary: #1F1E1B;     /* slate ink */
-    --text-secondary: #2A2924;
-    --text-tertiary: #46433A;
-    --border-light: #E4E0D4;
-    --border-medium: #D3CEBE;
-    --accent: #D97757;           /* Claude coral */
-    --accent-hover: #C15F3C;
-    --accent-light: #F6E9E1;
-    --accent-glow: rgba(217, 119, 87, 0.16);
-    --success: #3F8F5E;
-    --success-light: #E7F1E9;
-    --success-bg: #D2E6D7;
-    --success-glow: rgba(63, 143, 94, 0.16);
-    --danger: #C2473A;
-    --danger-light: #F7E6E2;
-    --danger-bg: #F0D5CF;
-    --danger-glow: rgba(194, 71, 58, 0.16);
-    --warning: #BD862F;
-    --warning-light: #F6ECD7;
-    --warning-bg: #EEDDBC;
-    --warning-glow: rgba(189, 134, 47, 0.16);
-    /* Claude UI is flat & warm — gradient tokens resolve to solid fills/tints
-       so every existing reference stays on-palette. */
-    --gradient-primary: var(--accent);
-    --gradient-accent: var(--accent);
+    /* HIGH-CONTRAST PALETTE - ported from VISMA - AGGREGATOR's theme.css.
+       MEASURED, not eyeballed: tuned for ordinary LCD panels, not just good
+       monitors. Every line/boundary token clears WCAG's 3:1 for UI edges and
+       all text clears 4.5:1 on the surface it actually sits on.
+         --border-light   3.67 white | 3.25 page | 3.03 tertiary
+         --border-medium  5.15 white | 4.56 page | 4.25 tertiary
+       Don't add faint hairlines (rgba(0,0,0,0.06)-style) - use --border-light.
+       RULE: --accent (coral) is for bars, borders and focus; --accent-text is
+       for coral TEXT; --accent-fill is for a coloured surface that carries a
+       white label. The same split holds for success / danger / warning:
+       the base token is a fill that takes a white label, *-text is for
+       coloured text on the *-light / *-bg tints. */
+
+    /* ---- Surfaces: three distinct levels -------------------------------- */
+    --bg-primary: #FFFFFF;       /* cards / panels / inputs */
+    --bg-secondary: #F3F1EB;     /* page - warm ivory */
+    --bg-tertiary: #ECE9E1;      /* soft fill: hover, table head, wells */
+    --bg-track: #E2DED3;         /* quiet channels: progress tracks */
+    --bg-glass: rgba(255, 255, 255, 0.58);
+
+    /* ---- Text ------------------------------------------------------------ */
+    --text-primary: #1F1E1D;
+    --text-secondary: #2E2C28;
+    --text-tertiary: #4E4C47;    /* AAA on every surface: 7.07:1 on tertiary */
+
+    /* ---- Lines ----------------------------------------------------------- */
+    --border-light: #8B8577;
+    --border-medium: #726D61;
+
+    /* ---- Accent (coral) -------------------------------------------------- */
+    --accent: #D97757;
+    --accent-hover: #C2603F;
+    --accent-light: #F5DFD3;     /* tint */
+    --accent-text: #9F3F21;      /* 5.11:1 on tint, 6.55:1 on white */
+    --accent-fill: #C4522C;      /* white label 4.57:1 */
+    --accent-fill-hover: #A64526;
+    --accent-glow: rgba(217, 119, 87, 0.30);
+
+    /* ---- Status ---------------------------------------------------------- */
+    --success: #05875F;          /* fill: white label 4.53:1 */
+    --success-text: #036B4C;     /* 5.50 on light, 4.85 on bg */
+    --success-light: #DDF0E5;
+    --success-bg: #C3E6D2;
+    --success-glow: rgba(5, 135, 95, 0.22);
+    --danger: #DC2626;           /* fill: white label 4.83:1 */
+    --danger-text: #B91C1C;      /* 5.29 on light */
+    --danger-light: #FBE3E0;
+    --danger-bg: #F8D6D2;
+    --danger-glow: rgba(220, 38, 38, 0.20);
+    --warning: #B26205;          /* fill: white label 4.52:1 */
+    --warning-text: #8F4206;     /* 6.08 on light, 5.22 on bg */
+    --warning-light: #FBEBD3;
+    --warning-bg: #F5D9AC;
+    --warning-glow: rgba(178, 98, 5, 0.22);
+
+    --gradient-primary: var(--accent-fill);
+    --gradient-accent: var(--accent-fill);
     --gradient-success: var(--success);
     --gradient-warm: var(--warning);
-    --gradient-subtle: #F3F1E9;
+    --gradient-subtle: var(--bg-tertiary);
     --gradient-card: var(--bg-primary);
-    --shadow-sm: 0 1px 2px 0 rgb(31 30 27 / 0.05);
-    --shadow-md: 0 4px 6px -1px rgb(31 30 27 / 0.08), 0 2px 4px -2px rgb(31 30 27 / 0.05);
-    --shadow-lg: 0 10px 25px -5px rgb(31 30 27 / 0.1), 0 8px 10px -6px rgb(31 30 27 / 0.05);
-    --shadow-xl: 0 20px 40px -10px rgb(31 30 27 / 0.14);
-    --shadow-glow: 0 0 20px var(--accent-glow);
-    --shadow-success-glow: 0 0 20px var(--success-glow);
+
+    /* Shadows roughly doubled: at 2-5% black a shadow is below what an LCD
+       renders. They now support the border's edge instead of doing nothing. */
+    --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.10), 0 1px 2px rgba(0, 0, 0, 0.06);
+    --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.10), 0 2px 4px rgba(0, 0, 0, 0.06);
+    --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.12), 0 4px 8px rgba(0, 0, 0, 0.06);
+    --shadow-xl: 0 24px 60px -16px rgba(31, 30, 29, 0.32);
+    --shadow-glow: 0 0 0 4px var(--accent-glow);
+    --shadow-success-glow: 0 0 0 4px var(--success-glow);
     --radius-sm: 8px;
     --radius-md: 12px;
     --radius-lg: 16px;
@@ -186,7 +217,7 @@ optgroup {
 .module-card {
     flex: 1;
     background: #ffffff;
-    border: 1px solid #e2e8f0;
+    border: 1px solid var(--border-light);
     border-radius: 24px;
     text-decoration: none;
     transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
@@ -200,13 +231,13 @@ optgroup {
 /* Discrete Block Colors — Claude coral + warm slate */
 .module-card:first-child {
     /* Attendance: Claude coral */
-    background: #D97757;
+    background: var(--accent-fill);
     border: none;
     box-shadow: 0 10px 20px rgba(217, 119, 87, 0.28);
 }
 
 .module-card:first-child:hover {
-    background: #C15F3C;
+    background: var(--accent-fill-hover);
     transform: translateY(-8px);
     box-shadow: 0 20px 30px rgba(217, 119, 87, 0.36);
 }
@@ -281,7 +312,7 @@ optgroup {
 
 /* Specific hover colors for icons when background becomes white */
 .module-card:first-child:hover .module-icon-wrap {
-    color: #C15F3C;
+    color: var(--accent-text);
 }
 
 .module-card:nth-child(2):hover .module-icon-wrap {
@@ -331,7 +362,7 @@ optgroup {
 }
 
 .module-card:first-child:hover .module-arrow {
-    color: #C15F3C;
+    color: var(--accent-text);
 }
 
 .module-card:nth-child(2):hover .module-arrow {
@@ -426,7 +457,7 @@ optgroup {
 
 .back-btn:hover {
     background: var(--accent-light);
-    color: var(--accent);
+    color: var(--accent-text);
 }
 
 .page-title {
@@ -451,7 +482,7 @@ optgroup {
 .select-input {
     height: 44px;
     padding: 0 16px;
-    border: 2px solid var(--border-light);
+    border: 1px solid var(--border-medium);
     border-radius: var(--radius-md);
     font-size: 0.9375rem;
     font-family: inherit;
@@ -509,12 +540,12 @@ optgroup {
 .btn-secondary {
     background: var(--bg-primary);
     color: var(--text-primary);
-    border: 2px solid var(--border-light);
+    border: 1px solid var(--border-medium);
 }
 
 .btn-secondary:hover {
     border-color: var(--accent);
-    color: var(--accent);
+    color: var(--accent-text);
     background: var(--accent-light);
 }
 
@@ -548,7 +579,7 @@ optgroup {
     padding: 0 18px;
     background: var(--bg-primary);
     color: var(--text-primary);
-    border: 2px solid var(--border-light);
+    border: 1px solid var(--border-medium);
     border-radius: var(--radius-md);
     font-size: 0.9375rem;
     font-weight: 500;
@@ -559,7 +590,7 @@ optgroup {
 .action-btn:hover,
 .add-btn:hover {
     border-color: var(--accent);
-    color: var(--accent);
+    color: var(--accent-text);
     background: var(--accent-light);
 }
 
@@ -598,7 +629,7 @@ optgroup {
     padding: 0 18px;
     background: var(--bg-primary);
     color: var(--text-primary);
-    border: 2px solid var(--border-light);
+    border: 1px solid var(--border-medium);
     border-radius: var(--radius-md);
     font-size: 0.9375rem;
     font-weight: 500;
@@ -607,7 +638,7 @@ optgroup {
 
 .export-btn:hover {
     border-color: var(--success);
-    color: var(--success);
+    color: var(--success-text);
     background: var(--success-light);
 }
 
@@ -667,7 +698,7 @@ optgroup {
 
 .tab-btn:hover:not(.active) {
     color: var(--text-primary);
-    background: rgba(252, 251, 248, 0.6);
+    background: rgba(255, 255, 255, 0.6);
 }
 
 /* Short tab labels are mobile-only (revealed in the mobile media query) */
@@ -736,13 +767,13 @@ optgroup {
 
 .message.success {
     background: var(--success-light);
-    color: var(--success);
+    color: var(--success-text);
     border-left-color: var(--success);
 }
 
 .message.error {
     background: var(--danger-light);
-    color: var(--danger);
+    color: var(--danger-text);
     border-left-color: var(--danger);
 }
 
@@ -778,7 +809,7 @@ optgroup {
 .error {
     text-align: center;
     padding: 80px 24px;
-    color: var(--danger);
+    color: var(--danger-text);
     font-size: 0.9375rem;
 }
 
@@ -841,8 +872,8 @@ optgroup {
 }
 
 .worker-card {
-    background: linear-gradient(180deg, #ffffff 0%, #fafbfc 100%);
-    border: 2px solid var(--border-light);
+    background: var(--bg-primary);
+    border: 1px solid var(--border-medium);
     border-radius: var(--radius-xl);
     padding: 24px;
     position: relative;
@@ -913,14 +944,14 @@ optgroup {
 
 .progress-counter.pending {
     background: var(--warning-light);
-    color: var(--warning);
-    border: 1px solid var(--warning-bg);
+    color: var(--warning-text);
+    border: 1px solid var(--warning);
 }
 
 .progress-counter.complete {
     background: var(--success-light);
-    color: var(--success);
-    border: 1px solid var(--success-bg);
+    color: var(--success-text);
+    border: 1px solid var(--success);
 }
 
 .worker-header {
@@ -960,7 +991,7 @@ optgroup {
     width: 44px;
     height: 44px;
     border-radius: var(--radius-md);
-    border: 2px solid;
+    border: 1px solid;
     cursor: pointer;
     font-weight: 700;
     font-size: 0.875rem;
@@ -968,8 +999,8 @@ optgroup {
 }
 
 .status-btn.P {
-    border-color: var(--success-bg);
-    color: var(--success);
+    border-color: var(--success);
+    color: var(--success-text);
 }
 
 .status-btn.P:hover {
@@ -983,8 +1014,8 @@ optgroup {
 }
 
 .status-btn.A {
-    border-color: var(--danger-bg);
-    color: var(--danger);
+    border-color: var(--danger);
+    color: var(--danger-text);
 }
 
 .status-btn.A:hover {
@@ -998,8 +1029,8 @@ optgroup {
 }
 
 .status-btn.H {
-    border-color: var(--warning-bg);
-    color: var(--warning);
+    border-color: var(--warning);
+    color: var(--warning-text);
 }
 
 .status-btn.H:hover {
@@ -1036,7 +1067,7 @@ optgroup {
 .input-group input {
     height: 40px;
     padding: 0 12px;
-    border: 2px solid var(--border-light);
+    border: 1px solid var(--border-medium);
     border-radius: var(--radius-sm);
     font-size: 0.9375rem;
     font-family: inherit;
@@ -1062,7 +1093,7 @@ optgroup {
 .project-select {
     height: 40px;
     padding: 0 12px;
-    border: 2px solid var(--border-light);
+    border: 1px solid var(--border-medium);
     border-radius: var(--radius-sm);
     font-size: 0.9375rem;
     font-family: inherit;
@@ -1087,7 +1118,7 @@ optgroup {
     left: 0;
     width: 100%;
     height: 100%;
-    background: rgba(15, 23, 42, 0.6);
+    background: rgba(20, 18, 15, 0.62);
     backdrop-filter: blur(4px);
     -webkit-backdrop-filter: blur(4px);
     display: flex;
@@ -1137,7 +1168,7 @@ optgroup {
     align-items: center;
     justify-content: center;
     background: var(--bg-primary);
-    border: 2px solid var(--border-light);
+    border: 1px solid var(--border-medium);
     font-size: 1.25rem;
     cursor: pointer;
     color: var(--text-tertiary);
@@ -1147,7 +1178,7 @@ optgroup {
 .close-btn:hover {
     background: var(--danger-light);
     border-color: var(--danger);
-    color: var(--danger);
+    color: var(--danger-text);
 }
 
 .modal-body {
@@ -1235,25 +1266,25 @@ optgroup {
 
 .month-stats .stat.present {
     background: var(--success-bg);
-    color: var(--success);
+    color: var(--success-text);
     border-color: var(--success);
 }
 
 .month-stats .stat.absent {
     background: var(--danger-bg);
-    color: var(--danger);
+    color: var(--danger-text);
     border-color: var(--danger);
 }
 
 .month-stats .stat.holiday {
     background: var(--warning-bg);
-    color: var(--warning);
+    color: var(--warning-text);
     border-color: var(--warning);
 }
 
 .month-stats .stat.ot {
     background: var(--accent-light);
-    color: var(--accent);
+    color: var(--accent-text);
     border-color: var(--accent);
 }
 
@@ -1268,7 +1299,7 @@ optgroup {
     border-radius: var(--radius-md);
     padding: 20px 8px 10px;
     text-align: center;
-    border: 2px solid var(--border-light);
+    border: 1px solid var(--border-medium);
     position: relative;
     min-height: 64px;
     cursor: default;
@@ -1306,15 +1337,15 @@ optgroup {
 }
 
 .day-cell.p .day-status {
-    color: var(--success);
+    color: var(--success-text);
 }
 
 .day-cell.a .day-status {
-    color: var(--danger);
+    color: var(--danger-text);
 }
 
 .day-cell.h .day-status {
-    color: var(--warning);
+    color: var(--warning-text);
 }
 
 .day-ot {
@@ -1349,7 +1380,7 @@ optgroup {
     width: 100%;
     height: 48px;
     padding: 0 16px;
-    border: 2px solid var(--border-light);
+    border: 1px solid var(--border-medium);
     border-radius: var(--radius-md);
     font-size: 1rem;
     font-family: inherit;
@@ -1416,13 +1447,13 @@ optgroup {
 
 .filter-pill:hover {
     border-color: var(--accent);
-    color: var(--accent);
+    color: var(--accent-text);
 }
 
 .filter-pill.active {
-    background: var(--accent);
+    background: var(--accent-fill);
     color: white;
-    border-color: var(--accent);
+    border-color: var(--accent-fill);
 }
 
 /* Inline Editing */
@@ -1457,7 +1488,7 @@ select.inline-edit-input {
 
 select.inline-edit-input:focus,
 input.inline-edit-input:focus {
-    box-shadow: 0 0 0 3px rgba(217, 119, 87, 0.18);
+    box-shadow: 0 0 0 4px var(--accent-glow);
 }
 
 .month-section {
@@ -1498,9 +1529,9 @@ input.inline-edit-input:focus {
 .month-total {
     font-size: 1rem;
     font-weight: 700;
-    color: var(--success);
+    color: var(--success-text);
     background: var(--success-light);
-    border: 1px solid var(--success-bg);
+    border: 1px solid var(--success);
     padding: 8px 18px;
     border-radius: var(--radius-md);
     display: flex;
@@ -1531,9 +1562,9 @@ input.inline-edit-input:focus {
 .team-label {
     font-size: 0.75rem;
     font-weight: 700;
-    color: var(--accent);
+    color: var(--accent-text);
     background: var(--accent-light);
-    border: 1px solid rgba(217, 119, 87, 0.25);
+    border: 1px solid var(--accent);
     padding: 8px 14px;
     border-radius: var(--radius-sm);
     margin-bottom: 14px;
@@ -1608,7 +1639,7 @@ tr:hover td {
 
 .workers-table td.total-cell {
     font-weight: 700;
-    color: var(--success);
+    color: var(--success-text);
 }
 
 .workers-table tr.needs-salary {
@@ -1628,11 +1659,11 @@ tr:hover td {
 }
 
 .workers-table tr.worker-row:not(.needs-salary):hover td {
-    background: rgba(217, 119, 87, 0.1);
+    background: var(--accent-light);
 }
 
 .warning {
-    color: var(--warning);
+    color: var(--warning-text);
     font-size: 0.8125rem;
     font-weight: 600;
     background: var(--warning-bg);
@@ -1672,7 +1703,7 @@ tr:hover td {
 
 .salary-card.needs-salary {
     background: var(--warning-light);
-    border-color: var(--warning-bg);
+    border-color: var(--warning);
 }
 
 .salary-card-header {
@@ -1691,7 +1722,7 @@ tr:hover td {
 .salary-card-total {
     font-weight: 700;
     font-size: 1.125rem;
-    color: var(--success);
+    color: var(--success-text);
     background: var(--success-light);
     padding: 4px 10px;
     border-radius: var(--radius-sm);
@@ -1745,11 +1776,11 @@ tr:hover td {
     display: inline-block;
     padding: 5px 10px;
     background: var(--accent-light);
-    color: var(--accent);
+    color: var(--accent-text);
     border-radius: var(--radius-sm);
     font-size: 0.75rem;
     font-weight: 600;
-    border: 1px solid rgba(217, 119, 87, 0.25);
+    border: 1px solid var(--accent);
 }
 
 .status-badge {
@@ -1762,19 +1793,19 @@ tr:hover td {
 
 .status-badge.P {
     background: var(--success-light);
-    color: var(--success);
+    color: var(--success-text);
     border: 1px solid var(--success);
 }
 
 .status-badge.A {
     background: var(--danger-light);
-    color: var(--danger);
+    color: var(--danger-text);
     border: 1px solid var(--danger);
 }
 
 .status-badge.H {
     background: var(--warning-light);
-    color: var(--warning);
+    color: var(--warning-text);
     border: 1px solid var(--warning);
 }
 
@@ -1890,7 +1921,7 @@ tr.total-row {
 tr.total-row td {
     padding: 16px 18px;
     font-weight: 700;
-    color: var(--success);
+    color: var(--success-text);
     border-top: 3px solid var(--success);
 }
 
@@ -2015,7 +2046,7 @@ tr.total-row td {
 
 .summary-mode-btn.active {
     background: var(--bg-primary);
-    color: var(--accent);
+    color: var(--accent-text);
     box-shadow: var(--shadow-sm);
 }
 
@@ -2064,8 +2095,8 @@ tr.total-row td {
 .day-chip.active,
 .period-chip.active,
 .team-chip.active {
-    background: var(--accent);
-    border-color: var(--accent);
+    background: var(--accent-fill);
+    border-color: var(--accent-fill);
     color: #fff;
 }
 
@@ -2097,10 +2128,10 @@ tr.total-row td {
     color: var(--text-secondary);
 }
 
-.dss-present { background: var(--success-bg); color: var(--success); }
-.dss-absent { background: var(--danger-bg); color: var(--danger); }
-.dss-ot { background: var(--warning-bg, #fff4e5); color: var(--warning); }
-.dss-days { background: var(--accent-light); color: var(--accent); }
+.dss-present { background: var(--success-bg); color: var(--success-text); }
+.dss-absent { background: var(--danger-bg); color: var(--danger-text); }
+.dss-ot { background: var(--warning-bg); color: var(--warning-text); }
+.dss-days { background: var(--accent-light); color: var(--accent-text); }
 
 /* Day view — present workers grouped by project (rows reuse .marked-row) */
 .day-project-group { margin-bottom: 22px; }
@@ -2189,7 +2220,7 @@ tr.total-row td {
 
 .ab-track {
     height: 10px;
-    background: var(--bg-tertiary);
+    background: var(--bg-track);
     border-radius: 999px;
     overflow: hidden;
 }
@@ -2258,8 +2289,8 @@ tr.total-row td {
     white-space: nowrap;
 }
 
-.pwc-pill.present { background: var(--success-bg); color: var(--success); }
-.pwc-pill.ot { background: var(--warning-bg, #fff4e5); color: var(--warning); }
+.pwc-pill.present { background: var(--success-bg); color: var(--success-text); }
+.pwc-pill.ot { background: var(--warning-bg); color: var(--warning-text); }
 
 .pwc-meta {
     font-size: 0.8125rem;
@@ -2413,11 +2444,11 @@ tr.total-row td {
 }
 
 .pb-stat.stat-present strong {
-    color: var(--success);
+    color: var(--success-text);
 }
 
 .pb-stat.stat-ot strong {
-    color: var(--accent);
+    color: var(--accent-text);
 }
 
 .daily-breakdown-table-wrap,
@@ -2483,17 +2514,17 @@ tr.total-row td {
 
 .stat-badge-sm.present {
     background: var(--success-light);
-    color: var(--success);
+    color: var(--success-text);
 }
 
 .stat-badge-sm.absent {
     background: var(--danger-light);
-    color: var(--danger);
+    color: var(--danger-text);
 }
 
 .stat-badge-sm.holiday {
     background: var(--warning-light);
-    color: var(--warning);
+    color: var(--warning-text);
 }
 
 /* ============================================
@@ -2772,6 +2803,13 @@ tr.total-row td {
     background: var(--bg-primary);
 }
 
+/* Inside a framed .edit-section the section IS the frame. With a 3:1 line
+   colour a second frame here draws a visible double edge. */
+.edit-section .edit-table-wrap {
+    border: none;
+    border-radius: 0;
+}
+
 .edit-table {
     width: 100%;
     border-collapse: collapse;
@@ -2803,7 +2841,7 @@ tr.total-row td {
 }
 
 .edit-table tr:hover td {
-    background: rgba(217, 119, 87, 0.06);
+    background: var(--accent-light);
 }
 
 .edit-table td.id-cell {
@@ -2817,7 +2855,7 @@ tr.total-row td {
     width: 100%;
     height: 38px;
     padding: 0 10px;
-    border: 2px solid var(--border-light);
+    border: 1px solid var(--border-medium);
     border-radius: var(--radius-sm);
     font-size: 0.875rem;
     font-family: inherit;
@@ -2829,7 +2867,7 @@ tr.total-row td {
 .edit-input:focus {
     outline: none;
     border-color: var(--accent);
-    box-shadow: 0 0 0 3px rgba(217, 119, 87, 0.12);
+    box-shadow: 0 0 0 4px var(--accent-glow);
 }
 
 .edit-input.changed {
@@ -2893,7 +2931,7 @@ select.edit-input {
 }
 
 .pay-type-opt[data-val="monthly"].active {
-    background: var(--accent);
+    background: var(--accent-fill);
     color: white;
     box-shadow: 0 1px 3px var(--accent-glow);
 }
@@ -2953,7 +2991,7 @@ select.edit-input {
 .pay-change-month-current {
     font-size: 0.6875rem;
     font-weight: 700;
-    color: var(--accent);
+    color: var(--accent-text);
     text-transform: uppercase;
     letter-spacing: 0.03em;
 }
@@ -3034,7 +3072,7 @@ select.edit-input {
 }
 
 .edit-delete-btn:hover {
-    background: #A6392E;
+    background: var(--danger-text);
     box-shadow: var(--shadow-md);
 }
 
@@ -3075,7 +3113,7 @@ select.edit-input {
     border: none;
     padding: 0;
     font: inherit;
-    color: var(--accent);
+    color: var(--accent-text);
     font-weight: 600;
     text-decoration: underline;
     cursor: pointer;
@@ -3092,7 +3130,7 @@ select.edit-input {
     padding: 6px 14px;
     border: none;
     border-radius: var(--radius-sm);
-    background: var(--success, #22c55e);
+    background: var(--success);
     color: white;
     font-size: 0.8125rem;
     font-weight: 600;
@@ -3120,12 +3158,12 @@ select.edit-input {
 }
 
 .edit-status.success {
-    color: var(--success);
+    color: var(--success-text);
     background: var(--success-light);
 }
 
 .edit-status.error {
-    color: var(--danger);
+    color: var(--danger-text);
     background: var(--danger-light);
 }
 
@@ -3157,7 +3195,7 @@ select.edit-input {
    ============================================ */
 ::selection {
     background: var(--accent-light);
-    color: var(--accent);
+    color: var(--accent-text);
 }
 
 /* ============================================
@@ -3330,7 +3368,7 @@ select.edit-input {
 }
 
 .combo.is-invalid .combo-search {
-    border-color: var(--danger, #e5484d);
+    border-color: var(--danger);
 }
 
 .combo-list {
@@ -3366,7 +3404,7 @@ select.edit-input {
 
 .combo-option:hover,
 .combo-option.active {
-    background: var(--accent-glow, rgba(0, 0, 0, 0.06));
+    background: var(--accent-light);
 }
 
 .combo-empty {
@@ -3376,7 +3414,7 @@ select.edit-input {
 }
 
 .combo-empty.error {
-    color: var(--danger, #e5484d);
+    color: var(--danger);
     font-weight: 600;
 }
 
@@ -3387,7 +3425,7 @@ select.edit-input {
 }
 
 .combo-note.error {
-    color: var(--danger, #e5484d);
+    color: var(--danger);
 }
 
 /* ============================================================
@@ -3443,7 +3481,7 @@ select.edit-input {
 .form-group .cs-trigger {
     height: 48px;
     padding: 0 16px;
-    border: 2px solid var(--border-light);
+    border: 1px solid var(--border-medium);
     border-radius: var(--radius-md);
     font-size: 1rem;
     color: var(--text-primary);
@@ -3469,7 +3507,7 @@ select.edit-input {
 
 .cs-open .cs-caret {
     transform: rotate(180deg);
-    color: var(--accent);
+    color: var(--accent-text);
 }
 
 .cs-open .cs-trigger {
@@ -3505,7 +3543,7 @@ select.edit-input {
     width: 100%;
     height: 38px;
     padding: 0 12px;
-    border: 2px solid var(--border-light);
+    border: 1px solid var(--border-medium);
     border-radius: var(--radius-sm);
     font-size: 0.9375rem;
     font-family: inherit;
@@ -3536,19 +3574,19 @@ select.edit-input {
 .cs-option:hover,
 .cs-option.cs-active {
     background: var(--accent-light);
-    color: var(--accent);
+    color: var(--accent-text);
 }
 
 .cs-option.cs-selected {
     font-weight: 600;
-    color: var(--accent);
+    color: var(--accent-text);
 }
 
 .cs-option.cs-selected::after {
     content: '✓';
     float: right;
     margin-left: 12px;
-    color: var(--accent);
+    color: var(--accent-text);
 }
 
 .cs-option.cs-option-placeholder {
@@ -3682,19 +3720,19 @@ select.edit-input {
 }
 
 .status-pill.P {
-    color: var(--success);
+    color: var(--success-text);
     background: var(--success-bg);
 }
 
 .status-pill.A {
-    color: var(--danger);
+    color: var(--danger-text);
     background: var(--danger-bg);
 }
 
 .mr-ot {
     font-size: 0.8125rem;
     font-weight: 600;
-    color: var(--warning);
+    color: var(--warning-text);
     min-width: 64px;
     text-align: right;
 }
@@ -3749,7 +3787,7 @@ select.edit-input {
 .mr-edit {
     font-size: 0.8125rem;
     font-weight: 600;
-    color: var(--accent);
+    color: var(--accent-text);
     background: var(--accent-light);
     border: none;
     padding: 6px 12px;
@@ -3770,7 +3808,7 @@ select.edit-input {
     justify-content: center;
     font-size: 1.25rem;
     line-height: 1;
-    color: var(--danger);
+    color: var(--danger-text);
     background: var(--danger-light);
     border: none;
     border-radius: var(--radius-sm);
@@ -4301,8 +4339,8 @@ select.edit-input {
 }
 
 .btn-export {
-    background-color: #22c55e;
-    color: black;
+    background-color: var(--success);
+    color: #fff;
     font-weight: 700;
 }
 
@@ -4454,7 +4492,7 @@ select.edit-input {
 
     .filters-toggle[aria-expanded="true"] {
         border-color: var(--accent);
-        color: var(--accent);
+        color: var(--accent-text);
         background: var(--accent-light);
     }
 
@@ -4476,7 +4514,7 @@ select.edit-input {
         height: 20px;
         padding: 0 6px;
         border-radius: 999px;
-        background: var(--accent);
+        background: var(--accent-fill);
         color: #fff;
         font-size: 0.75rem;
         font-weight: 700;
@@ -4541,7 +4579,7 @@ select.edit-input {
         width: 24px;
         height: 24px;
         border-radius: 50%;
-        background: var(--accent);
+        background: var(--accent-fill);
         color: #fff;
         font-size: 1rem;
         line-height: 1;

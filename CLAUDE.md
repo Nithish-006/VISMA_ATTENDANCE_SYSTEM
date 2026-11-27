@@ -49,6 +49,28 @@ python import_data.py --summary
    Team is NOT snapshotted onto salary rows — summary/salary slice by team via a
    live join from attendance back to the worker master (same as project pricing).
 
+## Styling
+
+Same look as VISMA - AGGREGATOR: high-contrast tokens + glassmorphism.
+
+- **Colour lives in the `:root` of `static/css/style.css`.** The palette is
+  measured for ordinary LCDs: `--border-light` / `--border-medium` clear 3:1
+  as lines and all text clears 4.5:1. Don't add faint hairlines - use
+  `--border-light`. Coral `--accent` is for bars/borders/focus only; coral
+  text is `--accent-text`, a coral surface with a white label is
+  `--accent-fill`. Likewise `--success` / `--danger` / `--warning` are fills
+  that take a white label, and `--*-text` is for coloured text on the
+  `--*-light` / `--*-bg` tints.
+- **Glass** is `static/css/glass.css` (after style.css) over the still,
+  coloured ground in `static/css/ambient.css` (last). glass.css repaints
+  fills only; borders stay style.css's tokens. Blur only large surfaces
+  (header, panels, modals, menus), never repeated rows/cards; only glass a
+  surface that has a border at that width. A blurred panel traps absolute
+  dropdowns in its stacking context, so panels holding one get a z-index.
+- Page-level `<style>` blocks (attendance.html) load after glass.css, so
+  they must use `var(--glass-card, ...)` themselves.
+- When a stylesheet changes, bump its `?v=` in `templates/base.html`.
+
 ## API Endpoints
 
 **Attendance** (`/api/`):
