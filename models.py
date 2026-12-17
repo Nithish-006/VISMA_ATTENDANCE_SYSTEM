@@ -1,6 +1,6 @@
 from flask_sqlalchemy import SQLAlchemy
 from sqlalchemy.orm import validates
-from datetime import datetime
+from datetime import datetime, timedelta
 
 db = SQLAlchemy()
 
@@ -58,6 +58,11 @@ class Worker(db.Model):
     # an accidental delete is undone by restoring the flag, not by re-keying
     # months of attendance. Every roster query filters on it.
     active = db.Column(db.Boolean, nullable=False, default=True)
+    # The worker's "Staff ID" in PagarBook (e.g. '015'). Attendance itself is
+    # face-punched in PagarBook; the office uploads PagarBook's Muster Roll and
+    # this id is how each row of it finds its worker here. NULL = the worker is
+    # not on biometric attendance (and so can't be tagged to a project).
+    pagarbook_staff_id = db.Column(db.String(20), unique=True)
     created_at = db.Column(db.DateTime, server_default=db.func.now())
     updated_at = db.Column(db.DateTime, server_default=db.func.now(), onupdate=db.func.now())
 
@@ -75,6 +80,7 @@ class Worker(db.Model):
             'base_salary_per_day': float(self.base_salary_per_day) if self.base_salary_per_day else 0,
             'monthly_salaried': bool(self.monthly_salaried),
             'active': self.active,
+            'pagarbook_staff_id': self.pagarbook_staff_id,
         }
 
 
@@ -156,6 +162,17 @@ class Attendance(db.Model):
     # The specific work done that day (e.g. welding, grinding). Unlike role,
     # work is elastic and chosen per attendance record at marking time.
     work = db.Column(db.String(50))
+    # --- From PagarBook (face punch), filled by the office's Muster Roll upload.
+    # Presence and OT are no longer typed by supervisors: `status` and
+    # `ot_hours` above are overwritten from these on every upload, so a worker
+    # who never punched can't be paid however they were tagged.
+    # pb_state is PagarBook's own day state ('1P', 'A', 'WO', ...); NULL means
+    # no upload has covered this day yet, so the status is provisional.
+    pb_state = db.Column(db.String(10))
+    punch_in = db.Column(db.String(5))    # 'HH:MM' as PagarBook prints it
+    punch_out = db.Column(db.String(5))
+    worked_minutes = db.Column(db.Integer)
+    pb_synced_at = db.Column(db.DateTime)
     created_at = db.Column(db.DateTime, server_default=db.func.now())
     updated_at = db.Column(db.DateTime, server_default=db.func.now(), onupdate=db.func.now())
 
@@ -173,7 +190,38 @@ class Attendance(db.Model):
             'project': self.project,
             'supervisor_id': self.supervisor_id,
             'role': self.role,
-            'work': self.work
+            'work': self.work,
+            'pb_state': self.pb_state,
+            'punch_in': self.punch_in,
+            'punch_out': self.punch_out,
+        }
+
+
+class PagarbookUpload(db.Model):
+    """One applied Muster Roll upload: who sent which file and what it changed."""
+    __tablename__ = 'pagarbook_upload'
+
+    id = db.Column(db.Integer, primary_key=True, autoincrement=True)
+    filename = db.Column(db.String(255))
+    date_from = db.Column(db.Date)
+    date_to = db.Column(db.Date)
+    days_written = db.Column(db.Integer, default=0)
+    days_changed = db.Column(db.Integer, default=0)
+    summary = db.Column(db.Text)  # JSON: counts + warnings shown at upload time
+    created_at = db.Column(db.DateTime, server_default=db.func.now())
+
+    def to_dict(self):
+        return {
+            'id': self.id,
+            'filename': self.filename,
+            'date_from': self.date_from.isoformat() if self.date_from else None,
+            'date_to': self.date_to.isoformat() if self.date_to else None,
+            'days_written': self.days_written,
+            'days_changed': self.days_changed,
+            'created_at': self.created_at.isoformat() if self.created_at else None,
+            # created_at is UTC; the office reads IST.
+            'created_at_ist': ((self.created_at + timedelta(hours=5, minutes=30)).strftime('%d-%m-%Y %H:%M')
+                               if self.created_at else None),
         }
 
 

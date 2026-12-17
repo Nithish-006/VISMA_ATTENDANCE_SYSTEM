@@ -121,7 +121,9 @@ def get_day_roster(date_str):
                 'work': r.work or '',
                 'status': r.status,
                 'ot_hours': float(r.ot_hours) if r.ot_hours else 0,
-                'project': r.project or ''
+                'project': r.project or '',
+                'pb_state': r.pb_state,
+                'punch_in': r.punch_in,
             })
         marked_by_supervisor.sort(key=lambda x: x['name'])
 
@@ -147,6 +149,7 @@ def get_labours():
             'team': w.team,
             'base_salary_per_day': float(w.base_salary_per_day) if w.base_salary_per_day else 0,
             'monthly_salaried': bool(w.monthly_salaried),
+            'pagarbook_staff_id': w.pagarbook_staff_id,
             'last_attendance': last_att.date.isoformat() if last_att else None
         })
 
@@ -210,27 +213,36 @@ def get_attendance_by_date(date_str):
 
 @attendance_bp.route('/api/attendance', methods=['POST'])
 def mark_attendance():
-    """Mark or update attendance (supports bulk).
+    """Supervisor tagging: which project (and work) each worker is on.
 
-    Enforces that attendance can only be created or edited for today or
-    yesterday (a one-day buffer for late-reported overtime), so older
-    records can never be modified after the fact.
+    Since 2026-12 presence is face-punched in PagarBook, and present/absent
+    and OT come ONLY from the office's Muster Roll upload (routes/pagarbook.py).
+    So this endpoint ignores any status/ot_hours sent: a newly tagged day is
+    provisionally present until the next upload confirms or overturns it, and
+    a day an upload already covered keeps PagarBook's status and OT.
+
+    Only workers on biometric attendance (with a PagarBook Staff ID) can be
+    tagged - anyone else could never be confirmed by an upload. Tagging is
+    limited to today and yesterday.
     """
     data = request.get_json()
 
-    # Guard: every record must fall within the marking window (today/yesterday)
-    # and a present worker must be assigned to a project (so labor cost can be
-    # attributed). Absent workers don't require a project.
     records_to_check = data if isinstance(data, list) else [data]
+    enrolled = {w.id for w in Worker.query.filter(Worker.pagarbook_staff_id.isnot(None)).all()}
     for rec in records_to_check:
         if not isinstance(rec, dict) or not _is_within_marking_window(rec.get('date')):
             return jsonify({
-                'error': 'Attendance can only be marked or edited for today or yesterday.'
+                'error': 'Projects can only be tagged for today or yesterday.'
             }), 403
-        if rec.get('status') == 'P' and not str(rec.get('project') or '').strip():
+        if not str(rec.get('project') or '').strip():
+            return jsonify({'error': 'Choose a project for every worker.'}), 400
+        if rec.get('worker_id') not in enrolled:
             return jsonify({
-                'error': 'A project is required when marking a worker present.'
+                'error': 'This worker is not on PagarBook face punch, so they cannot be tagged.'
             }), 400
+        # Presence and OT are PagarBook's alone.
+        rec.pop('status', None)
+        rec.pop('ot_hours', None)
 
     if isinstance(data, list):
         results = []
@@ -261,7 +273,12 @@ def mark_attendance():
 
 @attendance_bp.route('/api/attendance/<int:worker_id>/<date_str>', methods=['DELETE'])
 def delete_attendance(worker_id, date_str):
-    """Remove a worker's attendance for a date (today or yesterday only)."""
+    """Untag a worker for a date (today or yesterday only).
+
+    A day an upload already covered holds PagarBook's punch, which must
+    survive - so only the supervisor's part (project/work/supervisor) is
+    cleared. A day not yet uploaded is just a tag, and is removed.
+    """
     try:
         record_date = datetime.strptime(date_str, '%Y-%m-%d').date()
     except ValueError:
@@ -274,7 +291,12 @@ def delete_attendance(worker_id, date_str):
     if not record:
         return jsonify({'error': 'Record not found'}), 404
 
-    db.session.delete(record)
+    if record.pb_state is not None:
+        record.project = None
+        record.work = None
+        record.supervisor_id = None
+    else:
+        db.session.delete(record)
     db.session.commit()
     _recalculate_monthly_salaries({(worker_id, record_date.year, record_date.month)})
 
@@ -299,6 +321,9 @@ def _upsert_attendance(data):
     if attendance:
         if 'status' in data:
             attendance.status = data['status']
+        elif attendance.pb_state is None:
+            # Tagged but not yet covered by an upload: provisionally present.
+            attendance.status = 'P'
         if 'ot_hours' in data:
             attendance.ot_hours = data['ot_hours']
         if 'project' in data:
@@ -313,7 +338,8 @@ def _upsert_attendance(data):
         attendance = Attendance(
             worker_id=worker_id,
             date=record_date,
-            status=data.get('status', 'A'),
+            # Provisional until a Muster Roll upload covers this day.
+            status=data.get('status', 'P'),
             ot_hours=data.get('ot_hours', 0),
             project=data.get('project'),
             supervisor_id=data.get('supervisor_id'),
@@ -402,15 +428,19 @@ def add_labour():
     base_salary = data.get('base_salary_per_day', 0)
     designation = data.get('designation')
     team = data.get('team')
+    staff_id = str(data.get('pagarbook_staff_id') or '').strip() or None
 
     if not name:
         return jsonify({'error': 'name is required'}), 400
+    if staff_id and Worker.query.filter_by(pagarbook_staff_id=staff_id).first():
+        return jsonify({'error': f'PagarBook ID {staff_id} is already used by another worker'}), 400
 
     worker = Worker(
         name=name,
         designation=designation,
         team=team,
         base_salary_per_day=base_salary,
+        pagarbook_staff_id=staff_id,
         active=True,
     )
     db.session.add(worker)

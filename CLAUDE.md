@@ -6,6 +6,34 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Factory worker attendance and salary management system built with Flask. Supervisors use it to mark daily attendance, track overtime, and calculate wages.
 
+### Biometric attendance (since December 2026)
+
+Workers face-punch in **PagarBook** (PagarBook Lens). It is the only record of
+who came and for how long - supervisors had been marking people who weren't
+there. The app now splits the job:
+
+- **Supervisors** (`/attendance`, "Tag Projects") only say *where* each worker
+  is: project + work, tick workers, Save. `POST /api/attendance` ignores any
+  `status`/`ot_hours` sent; a new tag is provisionally `P` with `pb_state` NULL.
+  Only workers with `Worker.pagarbook_staff_id` can be tagged.
+- **Office** (`/pagarbook`) uploads PagarBook's *Attendance Muster Roll* Excel
+  each morning (Reports -> Muster Roll Report, Staff Id column ticked, this
+  cycle, Excel). `services/pagarbook_muster.py` parses it;
+  `routes/pagarbook.py` previews, then applies: it writes `status`, `ot_hours`,
+  `pb_state`, `punch_in/out`, `worked_minutes` onto the same attendance rows,
+  keeping project/work/supervisor. Idempotent - re-uploading refreshes.
+- Rules: `1P`->P, `A`->A, `WO`->A unless punched in (there is no paid weekly
+  off); half days are listed, not applied. OT = time before 09:00 + after 18:00,
+  every day incl. Sunday, **rounded down to 0.5h**, computed from the punches
+  (PagarBook's own OT row lags a day and is wrong on its weekly-offs). Today is
+  never applied (people are still at work). A tag on a covered day with no
+  PagarBook record becomes A. Monthly-Regular staff (supervisors) are skipped.
+  Nothing before `PAGARBOOK_START_DATE` (default 2026-12-01) is touched.
+- Untagging a PagarBook-confirmed day clears only project/work/supervisor.
+- Every analytic, the salary views and the finance app's `/api/salary/project`
+  feed read the same attendance rows, so they need no change.
+- One-off enrolment: `scripts/pagarbook_enroll.py` (dry run by default).
+
 ## Commands
 
 ```bash
@@ -81,6 +109,12 @@ Same look as VISMA - AGGREGATOR: high-contrast tokens + glassmorphism.
 - `POST /labours` - Add new worker (base_salary, team optional)
 - `GET /projects` - List unique projects
 - `GET /teams` - List selectable teams (models.TEAMS + any ad-hoc values)
+
+**PagarBook** (`/api/pagarbook/`):
+- `POST preview` / `POST apply` - Muster Roll upload (multipart `file`)
+- `GET checks` - present-no-project, tagged-no-punch, not-yet-uploaded lists
+- `POST assign-project` - set project on present days (never presence/OT)
+- `GET uploads` - last 10 uploads
 
 **Salary** (`/api/`):
 - `GET /salary` - All salaries with totals

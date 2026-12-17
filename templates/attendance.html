@@ -4,6 +4,47 @@
 
 {% block content %}
 <style>
+    /* Project tagging card (supervisors): project + work on one row, the
+       worker checklist full width below, Add last. */
+    .mark-entry-card.tag-mode {
+        grid-template-columns: 1.4fr 1fr;
+    }
+    .mark-entry-card.tag-mode .entry-workers,
+    .mark-entry-card.tag-mode .entry-action { grid-column: 1 / -1; }
+    .mark-entry-card.tag-mode .entry-action .btn { width: 100%; height: 48px; font-size: 1rem; }
+    .tag-hint { font-weight: 500; text-transform: none; letter-spacing: 0; color: var(--text-tertiary); margin-left: 6px; }
+    .worker-checklist {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+        gap: 8px;
+    }
+    .worker-check {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 10px 12px;
+        min-height: 48px;
+        border: 1px solid var(--border-light);
+        border-radius: var(--radius-sm);
+        background: var(--bg-primary);
+        cursor: pointer;
+        user-select: none;
+    }
+    .worker-check input { width: 20px; height: 20px; accent-color: var(--accent-fill); flex: none; }
+    .worker-check.checked { border-color: var(--accent); background: var(--accent-light); }
+    .worker-check .wc-name { font-weight: 600; font-size: 0.9rem; color: var(--text-primary); line-height: 1.2; }
+    .worker-check .wc-role { display: block; font-size: 0.72rem; color: var(--text-tertiary); text-transform: uppercase; letter-spacing: 0.03em; }
+    .worker-checklist .empty-state { grid-column: 1 / -1; }
+    .status-pill.wait { color: var(--text-secondary); background: var(--bg-tertiary); }
+    .status-pill.wait, .status-pill.P, .status-pill.A { text-transform: none; letter-spacing: 0; }
+    @media (max-width: 768px) {
+        .mark-entry-card.tag-mode { grid-template-columns: 1fr; }
+        .worker-checklist { grid-template-columns: 1fr 1fr; }
+    }
+    @media (max-width: 380px) {
+        .worker-checklist { grid-template-columns: 1fr; }
+    }
+
     /* Share Attendance modal — preview of the WhatsApp message + actions */
     .share-hint { margin: 0 0 0.75rem; color: var(--text-tertiary); font-size: 0.9rem; }
     .share-preview {
@@ -246,7 +287,7 @@
             <!-- Center: Tab Switcher (fixed position) -->
             <div class="header-center">
                 <div class="tab-switcher">
-                    <button id="tabMark" class="tab-btn active" onclick="showPanel('mark')"><span class="tab-label-full">Mark Attendance</span><span class="tab-label-short">Mark</span></button>
+                    <button id="tabMark" class="tab-btn active" onclick="showPanel('mark')"><span class="tab-label-full">Tag Projects</span><span class="tab-label-short">Tag</span></button>
                     <button id="tabSummary" class="tab-btn" onclick="showPanel('summary')"><span class="tab-label-full">Summary</span><span class="tab-label-short">Summary</span></button>
                 </div>
             </div>
@@ -288,13 +329,13 @@
                     <!-- Supervisor gate -->
                     <div class="supervisor-bar">
                         <div class="sup-select-group">
-                            <label for="supervisorSelect">MARKING ATTENDANCE BY:</label>
+                            <label for="supervisorSelect">SUPERVISOR:</label>
                             <select id="supervisorSelect" class="select-input">
                                 <option value="">-- Select supervisor --</option>
                             </select>
                         </div>
                         <div class="mark-date-display">
-                            <span class="mark-date-label">Marking for</span>
+                            <span class="mark-date-label">Tagging for</span>
                             <div id="markDayToggle" class="mark-day-toggle">
                                 <button type="button" class="day-btn active" data-offset="0">Today</button>
                                 <button type="button" class="day-btn" data-offset="1">Yesterday</button>
@@ -305,15 +346,27 @@
 
                     <!-- Marking component (revealed once a supervisor is chosen) -->
                     <div id="markComponent" class="mark-component" style="display: none;">
-                        <div class="mark-entry-card">
-                            <div class="entry-field entry-worker">
-                                <label>Worker</label>
-                                <select id="entryWorker" class="select-input">
-                                    <option value="">-- Select worker --</option>
-                                </select>
+                        <!-- Supervisors only say WHERE each worker is. Present/absent
+                             and OT come from the PagarBook face punch (uploaded by
+                             the office), so there is no P/A or OT here. Project and
+                             work stay selected after Add, so a whole gang going to
+                             one site is: pick project, tick names, Add. -->
+                        <div class="mark-entry-card tag-mode">
+                            <div class="entry-field entry-project">
+                                <label>1 · Project</label>
+                                <!-- Searchable combobox: type to filter, click to pick.
+                                     Selection only; the hidden input holds the canonical
+                                     "{id} - {stem_name}" value. No free text is stored. -->
+                                <div id="projectCombo" class="combo">
+                                    <input type="text" id="projectSearch" class="select-input combo-search"
+                                           placeholder="-- Select project --" autocomplete="off"
+                                           role="combobox" aria-expanded="false" aria-autocomplete="list">
+                                    <input type="hidden" id="entryProject" value="">
+                                    <div id="projectComboList" class="combo-list" style="display: none;"></div>
+                                </div>
                             </div>
                             <div class="entry-field entry-work">
-                                <label>Work</label>
+                                <label>2 · Work</label>
                                 <select id="entryWork" class="select-input">
                                     <option value="">-- Select work --</option>
                                     <option value="Fitup">Fitup</option>
@@ -331,29 +384,9 @@
                                     <option value="Unloading">Unloading</option>
                                 </select>
                             </div>
-                            <div class="entry-field entry-project">
-                                <label>Project</label>
-                                <!-- Searchable combobox: type to filter, click to pick.
-                                     Selection only; the hidden input holds the canonical
-                                     "{id} - {stem_name}" value. No free text is stored. -->
-                                <div id="projectCombo" class="combo">
-                                    <input type="text" id="projectSearch" class="select-input combo-search"
-                                           placeholder="-- Select project --" autocomplete="off"
-                                           role="combobox" aria-expanded="false" aria-autocomplete="list">
-                                    <input type="hidden" id="entryProject" value="">
-                                    <div id="projectComboList" class="combo-list" style="display: none;"></div>
-                                </div>
-                            </div>
-                            <div class="entry-field entry-status">
-                                <label>Attendance</label>
-                                <div id="entryStatusToggle" class="status-buttons">
-                                    <button type="button" class="status-btn P" data-status="P">P</button>
-                                    <button type="button" class="status-btn A" data-status="A">A</button>
-                                </div>
-                            </div>
-                            <div class="entry-field entry-ot">
-                                <label>OT Hours</label>
-                                <input type="number" id="entryOT" class="ot-input" min="0" max="8" step="0.5" value="0">
+                            <div class="entry-field entry-workers">
+                                <label>3 · Workers <span class="tag-hint">tick everyone on this project</span></label>
+                                <div id="entryWorkers" class="worker-checklist" role="group" aria-label="Workers"></div>
                             </div>
                             <div class="entry-field entry-action">
                                 <button id="addEntryBtn" class="btn btn-primary" type="button">Add</button>
@@ -361,11 +394,11 @@
                         </div>
 
                         <div class="marked-list-header">
-                            <h3>Marked Workers <span id="markedCount" class="count">(0)</span></h3>
-                            <button id="finishBtn" class="btn btn-primary" type="button">Finish Attendance</button>
+                            <h3>Tagged Workers <span id="markedCount" class="count">(0)</span></h3>
+                            <button id="finishBtn" class="btn btn-primary" type="button">Save</button>
                         </div>
                         <div id="markedList" class="marked-list">
-                            <div class="empty-state">No workers added yet. Choose a worker above and click Add.</div>
+                            <div class="empty-state">No workers tagged yet. Pick a project, tick the workers and click Add.</div>
                         </div>
                     </div>
                 </main>
@@ -530,7 +563,7 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="{{ url_for('static', filename='js/attendance.js') }}"></script>
+<script src="{{ url_for('static', filename='js/attendance.js') }}?v=20261218a"></script>
 <script>
 // Panel switching
 let currentPanel = 'mark';

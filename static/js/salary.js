@@ -893,6 +893,7 @@ function renderActiveWorkerTable(labours) {
                                 <th>Designation</th>
                                 <th>Team</th>
                                 <th>Base Pay/Day</th>
+                                <th>PagarBook ID</th>
                                 <th>Pay Type</th>
                                 <th>Actions</th>
                             </tr>
@@ -918,6 +919,7 @@ function renderActiveWorkerTable(labours) {
                                         </select>
                                     </td>
                                     <td data-label="Base Pay/Day"><input type="number" class="edit-input edit-base-pay" min="0" step="50" value="${l.base_salary_per_day || 0}" data-original="${l.base_salary_per_day || 0}" oninput="markEditChanged(this)"></td>
+                                    <td data-label="PagarBook ID"><input type="text" class="edit-input edit-staff-id" maxlength="20" size="5" value="${escapeHtml(l.pagarbook_staff_id || '')}" data-original="${escapeHtml(l.pagarbook_staff_id || '')}" placeholder="-" oninput="markEditChanged(this)"></td>
                                     <td data-label="Pay Type" class="monthly-cell">
                                         <div class="pay-type-toggle" id="payType_${l.worker_id}" data-original="${l.monthly_salaried ? 'monthly' : 'daily'}" data-value="${l.monthly_salaried ? 'monthly' : 'daily'}" title="Daily wages: overtime paid at hourly rate. Monthly wages: overtime tracked but NOT paid.">
                                             <button type="button" class="pay-type-opt ${l.monthly_salaried ? '' : 'active'}" data-val="daily" onclick="setPayType(${l.worker_id}, 'daily')">Daily</button>
@@ -1120,7 +1122,8 @@ async function saveWorkerDetails(workerId) {
 
     await submitWorkerDetails(workerId, {
         name, designation, team, base_salary_per_day: basePay,
-        monthly_salaried: monthlySalaried
+        monthly_salaried: monthlySalaried,
+        pagarbook_staff_id: row.querySelector('.edit-staff-id').value.trim()
     });
 }
 
@@ -1277,7 +1280,8 @@ async function addNewWorker(e) {
                 name: name,
                 designation: designation,
                 team: team,
-                base_salary_per_day: baseSalary
+                base_salary_per_day: baseSalary,
+                pagarbook_staff_id: document.getElementById('newStaffId').value.trim()
             })
         });
 

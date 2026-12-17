@@ -1,12 +1,14 @@
-// Mark Attendance Page — supervisor-driven flow
+// Tag Projects page — supervisor-driven flow
 //
-// Flow: pick a supervisor -> add workers one at a time (worker + work +
-// project + P/A + OT) -> they collect in a list -> Finish Attendance commits
-// everything. The worker's role is its fixed designation (shown beside the
-// name in the picker and editable only on the worker's edit page); only work
-// is elastic and chosen per entry.
-// Marking targets today by default, with a one-day buffer (Today/Yesterday
-// toggle) so late-reported OT can be recorded; the backend rejects older dates.
+// Since 2026-12 workers face-punch in PagarBook, and present/absent + OT come
+// only from the office's daily Muster Roll upload (/pagarbook). A supervisor
+// here only says WHERE each worker is:
+//   pick supervisor -> pick project + work -> tick workers -> Add -> Save.
+// Project and work stay selected after Add, so tagging a whole gang is quick.
+// Only workers on PagarBook face punch (with a Staff ID) are listed. Each
+// tagged row shows the punch once an upload has covered that day.
+// Tagging targets today, with a one-day buffer (Today/Yesterday); the backend
+// rejects older dates.
 
 let supervisors = [];
 let selectedSupervisorId = null;
@@ -18,8 +20,7 @@ let projectRegistryStale = false;     // true when serving a cached (not live) l
 let comboActiveIndex = -1;            // highlighted option in the open list
 let markedWorkerIds = new Set();      // workers marked on the selected day by ANY supervisor
 let initialPersistedIds = new Set();  // workers this supervisor already had saved for the selected day
-let entries = [];                     // working list: {worker_id, name, role, work, project, status, ot_hours}
-let entryStatus = null;               // 'P' | 'A' currently chosen in the entry form
+let entries = [];                     // working list: {worker_id, name, role, work, project, pb_state, punch_in}
 let markDateStr = '';                 // the day being marked (today or yesterday)
 
 document.addEventListener('DOMContentLoaded', async function () {
@@ -39,13 +40,10 @@ document.addEventListener('DOMContentLoaded', async function () {
     document.getElementById('finishBtn').addEventListener('click', finishAttendance);
     initProjectCombo();
 
-    // Present / Absent toggle
-    document.querySelectorAll('#entryStatusToggle .status-btn').forEach(btn => {
-        btn.addEventListener('click', function () {
-            document.querySelectorAll('#entryStatusToggle .status-btn').forEach(b => b.classList.remove('active'));
-            this.classList.add('active');
-            entryStatus = this.dataset.status;
-        });
+    // Tick / untick a worker card (event delegation: the list is re-rendered).
+    document.getElementById('entryWorkers').addEventListener('change', (e) => {
+        const box = e.target.closest('input[type=checkbox]');
+        if (box) box.closest('.worker-check').classList.toggle('checked', box.checked);
     });
 
     // Add Labour (existing worker management)
@@ -213,8 +211,8 @@ async function loadRoster() {
             role: r.role || '',
             work: r.work || '',
             project: r.project || '',
-            status: r.status === 'P' ? 'P' : 'A',
-            ot_hours: r.ot_hours || 0
+            pb_state: r.pb_state || null,
+            punch_in: r.punch_in || null
         }));
         initialPersistedIds = new Set(entries.map(e => e.worker_id));
 
@@ -226,26 +224,27 @@ async function loadRoster() {
     }
 }
 
+// The tickable worker list: everyone on PagarBook face punch who isn't tagged
+// yet on the selected day (by any supervisor) or already in this list. The
+// designation under each name is the worker's fixed role, copied into the
+// saved entry on Add.
 function populateWorkerSelect() {
-    const sel = document.getElementById('entryWorker');
-    // Exclude workers marked on the selected day by anyone, plus anyone already in the list.
+    const box = document.getElementById('entryWorkers');
     const excluded = new Set(markedWorkerIds);
     entries.forEach(e => excluded.add(e.worker_id));
 
-    const available = allWorkers.filter(w => !excluded.has(w.worker_id));
-    // Show the worker's fixed designation next to the name so two workers who
-    // share a name can be told apart. The designation IS the role — there is no
-    // separate role choice. It's a fixed property of the worker (editable only
-    // on the worker's edit page). data-name carries the plain name and
-    // data-designation the role, both copied into the saved entry on Add.
-    sel.innerHTML = '<option value="">-- Select worker --</option>' +
-        available.map(w => {
-            const label = w.designation
-                ? `${escapeHtml(w.name)} — ${escapeHtml(w.designation)}`
-                : escapeHtml(w.name);
-            return `<option value="${w.worker_id}" data-name="${escapeHtml(w.name)}" `
-                + `data-designation="${escapeHtml(w.designation || '')}">${label}</option>`;
-        }).join('');
+    const available = allWorkers.filter(w => w.pagarbook_staff_id && !excluded.has(w.worker_id));
+    if (!available.length) {
+        box.innerHTML = '<div class="empty-state">Everyone on face punch is already tagged for this day.</div>';
+        return;
+    }
+    box.innerHTML = available.map(w => `
+        <label class="worker-check">
+            <input type="checkbox" value="${w.worker_id}" data-name="${escapeHtml(w.name)}"
+                   data-designation="${escapeHtml(w.designation || '')}">
+            <span><span class="wc-name">${escapeHtml(w.name)}</span>
+                  <span class="wc-role">${escapeHtml(w.designation || '')}</span></span>
+        </label>`).join('');
 }
 
 // ============================================
@@ -420,48 +419,34 @@ function escapeAttr(str) {
 // ============================================
 
 function addEntry() {
-    const wSel = document.getElementById('entryWorker');
-    const workerId = wSel.value ? parseInt(wSel.value) : null;
     const work = document.getElementById('entryWork').value;
     const project = document.getElementById('entryProject').value;
-    const projectSearch = document.getElementById('projectSearch').value.trim();
-    let ot = parseFloat(document.getElementById('entryOT').value) || 0;
-    ot = Math.min(8, Math.max(0, ot));
+    const ticked = Array.from(document.querySelectorAll('#entryWorkers input[type=checkbox]:checked'));
 
-    if (!workerId) { showMessage('Please choose a worker.', 'error'); return; }
+    // A typed-but-not-picked project is not a project: force a pick from the list.
+    if (!project) {
+        document.getElementById('projectCombo').classList.add('is-invalid');
+        showMessage('Please pick the project from the list.', 'error');
+        return;
+    }
     if (!work) { showMessage('Please choose the work done.', 'error'); return; }
-    if (!entryStatus) { showMessage('Please mark Present (P) or Absent (A).', 'error'); return; }
-    // A typed-but-not-selected query is not allowed — it would otherwise be
-    // silently dropped. Force the user to pick from the list.
-    if (!project && projectSearch) {
-        document.getElementById('projectCombo').classList.add('is-invalid');
-        showMessage('Please select a project from the list.', 'error');
-        return;
-    }
-    // A present worker must be assigned to a project so their labor cost can be
-    // attributed; absent workers don't need one.
-    if (entryStatus === 'P' && !project) {
-        document.getElementById('projectCombo').classList.add('is-invalid');
-        showMessage('Please select a project for a present worker.', 'error');
-        return;
-    }
+    if (!ticked.length) { showMessage('Tick at least one worker.', 'error'); return; }
 
-    const opt = wSel.options[wSel.selectedIndex];
-    entries.push({
-        worker_id: workerId,
-        name: opt.dataset.name,
+    ticked.forEach(box => entries.push({
+        worker_id: parseInt(box.value),
+        name: box.dataset.name,
         // Role is the worker's fixed designation, not a per-day choice.
-        role: opt.dataset.designation || '',
+        role: box.dataset.designation || '',
         work: work,
-        project: project || '',
-        status: entryStatus,
-        ot_hours: ot
-    });
+        project: project,
+        pb_state: null,
+        punch_in: null
+    }));
 
     hideMessage();
+    // Project and work stay selected: the next gang often goes to the same site.
     populateWorkerSelect();
     renderEntries();
-    resetEntryForm();
 }
 
 function removeEntry(index) {
@@ -478,31 +463,42 @@ function editEntry(index) {
     populateWorkerSelect();
     renderEntries();
 
-    document.getElementById('entryWorker').value = e.worker_id;
-    document.getElementById('entryWork').value = e.work || '';
+    const box = document.querySelector(`#entryWorkers input[value="${e.worker_id}"]`);
+    if (box) { box.checked = true; box.closest('.worker-check').classList.add('checked'); }
+    setWorkValue(e.work || '');
     // Preselect only if the stored value still exists in the registry; a
     // legacy/unmatched value is cleared so the user re-picks a canonical one.
     const known = projectValues.has(e.project) ? e.project : '';
     setProjectValue(known);
     document.getElementById('projectSearch').value = known;
-    document.getElementById('entryOT').value = e.ot_hours;
-    entryStatus = e.status;
-    document.querySelectorAll('#entryStatusToggle .status-btn').forEach(b => {
-        b.classList.toggle('active', b.dataset.status === e.status);
-    });
 
     document.querySelector('.mark-entry-card').scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 
 function resetEntryForm() {
-    document.getElementById('entryWorker').value = '';
-    document.getElementById('entryWork').value = '';
+    setWorkValue('');
     setProjectValue('');
     document.getElementById('projectSearch').value = '';
     closeProjectList(false);
-    document.getElementById('entryOT').value = 0;
-    entryStatus = null;
-    document.querySelectorAll('#entryStatusToggle .status-btn').forEach(b => b.classList.remove('active'));
+    populateWorkerSelect();
+}
+
+// The work <select> is upgraded by custom-select.js; dispatch change so the
+// themed control repaints too.
+function setWorkValue(v) {
+    const sel = document.getElementById('entryWork');
+    sel.value = v;
+    sel.dispatchEvent(new Event('change', { bubbles: true }));
+}
+
+// What PagarBook said about this worker-day. Before the office's upload has
+// covered the day there is nothing yet - the tag alone pays nobody.
+function punchPill(e) {
+    if (!e.pb_state) return '<span class="status-pill wait">Waiting for PagarBook</span>';
+    if (/^[\d.]+P$/i.test(e.pb_state) || (e.punch_in && e.pb_state !== 'A')) {
+        return `<span class="status-pill P">Punched in${e.punch_in ? ' ' + escapeHtml(e.punch_in) : ''}</span>`;
+    }
+    return '<span class="status-pill A">No punch</span>';
 }
 
 function renderEntries() {
@@ -511,14 +507,12 @@ function renderEntries() {
     count.textContent = `(${entries.length})`;
 
     if (entries.length === 0) {
-        list.innerHTML = '<div class="empty-state">No workers added yet. Choose a worker above and click Add.</div>';
+        list.innerHTML = '<div class="empty-state">No workers tagged yet. Pick a project, tick the workers and click Add.</div>';
         return;
     }
 
-    // Work and OT are editable straight from the list: supervisors adjusting a
-    // saved day (esp. OT) shouldn't have to round-trip each row through the
-    // entry form at the top. The inline controls write back into `entries`
-    // on change; worker / project / status still go through Edit.
+    // Work is editable straight from the list; project goes through Edit.
+    // The pill shows the PagarBook punch once an upload has covered the day.
     list.innerHTML = entries.map((e, i) => `
         <div class="marked-row">
             <div class="mr-main">
@@ -532,15 +526,10 @@ function renderEntries() {
                         ${workOptionsHtml(e.work)}
                     </select>
                 </label>
-                <label class="mr-inline-field">
-                    <span class="mr-inline-label">OT</span>
-                    <input type="number" class="mr-ot-input" min="0" max="8" step="0.5"
-                           value="${e.ot_hours}" onchange="updateEntryOT(${i}, this)">
-                </label>
             </div>
             <div class="mr-meta">
                 <span class="mr-project" title="Project">${e.project ? escapeHtml(e.project) : 'No project'}</span>
-                <span class="status-pill ${e.status}">${e.status === 'P' ? 'Present' : 'Absent'}</span>
+                ${punchPill(e)}
             </div>
             <div class="mr-actions">
                 <button class="mr-edit" type="button" onclick="editEntry(${i})">Edit</button>
@@ -571,16 +560,6 @@ function updateEntryWork(index, value) {
     if (entries[index]) entries[index].work = value;
 }
 
-// Takes the input element so it can clamp and echo the corrected value back —
-// inline handlers can't reach the script-scoped `entries`, so the write-back
-// has to happen here rather than in the onchange attribute.
-function updateEntryOT(index, el) {
-    if (!entries[index]) return;
-    let ot = parseFloat(el.value) || 0;
-    ot = Math.min(8, Math.max(0, ot));
-    entries[index].ot_hours = ot;
-    el.value = ot;
-}
 
 // ============================================
 // SHARE TO WHATSAPP
@@ -606,17 +585,16 @@ function formatShareDate(dateStr) {
 // Build the plain-text attendance report. *bold* markers render as bold in
 // WhatsApp; on any other surface they're harmless asterisks.
 function buildAttendanceMessage(list) {
-    const present = list.filter(e => e.status === 'P').sort((a, b) => a.name.localeCompare(b.name));
-    const absent = list.filter(e => e.status === 'A').sort((a, b) => a.name.localeCompare(b.name));
-    const totalOT = present.reduce((s, e) => s + (parseFloat(e.ot_hours) || 0), 0);
+    // Presence and OT are PagarBook's; this is the supervisor's site list.
+    const present = list.slice().sort((a, b) => a.name.localeCompare(b.name));
 
     const lines = [];
-    lines.push(`📋 *Attendance — ${formatShareDate(markDateStr)}*`);
+    lines.push(`📋 *Sites — ${formatShareDate(markDateStr)}*`);
     const sup = currentSupervisorName();
     if (sup) lines.push(`👷 Supervisor: ${sup}`);
     lines.push('');
 
-    lines.push(`✅ *Present (${present.length})*`);
+    lines.push(`👥 *Workers (${present.length})*`);
     if (present.length) {
         // Group present workers under their project. Workers without a project
         // fall under "No project", listed last; projects otherwise alphabetical.
@@ -635,24 +613,12 @@ function buildAttendanceMessage(list) {
             lines.push(`*${proj}*`);
             groups[proj].forEach((e, i) => {
                 const work = e.work ? ` — ${e.work}` : '';
-                const ot = (parseFloat(e.ot_hours) || 0) > 0 ? ` (+${e.ot_hours} OT)` : '';
-                lines.push(`${i + 1}. ${e.name}${work}${ot}`);
+                lines.push(`${i + 1}. ${e.name}${work}`);
             });
         });
     } else {
         lines.push('—');
     }
-    lines.push('');
-
-    lines.push(`❌ *Absent (${absent.length})*`);
-    if (absent.length) {
-        absent.forEach((e, i) => lines.push(`${i + 1}. ${e.name}`));
-    } else {
-        lines.push('—');
-    }
-    lines.push('');
-
-    lines.push(`🕐 Total OT: ${Math.round(totalOT * 10) / 10} hrs`);
 
     return lines.join('\n');
 }
@@ -720,8 +686,6 @@ async function finishAttendance() {
             const records = entries.map(e => ({
                 worker_id: e.worker_id,
                 date: markDateStr,
-                status: e.status,
-                ot_hours: e.ot_hours,
                 project: e.project || null,
                 role: e.role || null,
                 work: e.work || null,
@@ -738,7 +702,7 @@ async function finishAttendance() {
             }
         }
 
-        showMessage(`Attendance updated for ${entries.length} worker(s).`, 'success');
+        showMessage(`Saved: ${entries.length} worker(s) tagged.`, 'success');
         window.summaryLoaded = false;
 
         // Snapshot the saved roster before loadRoster() reassigns `entries`, so
@@ -751,7 +715,7 @@ async function finishAttendance() {
         // Offer to post the day's attendance to WhatsApp (copy / share as text).
         if (savedEntries.length > 0) openShareModal(savedEntries);
     } catch (e) {
-        showMessage(e.message || 'Failed to update attendance.', 'error');
+        showMessage(e.message || 'Failed to save.', 'error');
         console.error(e);
     } finally {
         btn.disabled = false;

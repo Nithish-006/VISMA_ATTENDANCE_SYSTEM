@@ -1,0 +1,152 @@
+{% extends "base.html" %}
+
+{% block title %}PagarBook Upload - Visma{% endblock %}
+
+{% block extra_css %}
+<style>
+    .pb-wrap { max-width: 960px; }
+    .pb-card {
+        background: var(--gradient-card);
+        border: 1px solid var(--border-light);
+        border-radius: var(--radius-lg);
+        box-shadow: var(--shadow-md);
+        padding: 20px;
+        margin-bottom: 20px;
+    }
+    .pb-card h2 { font-size: 1.05rem; font-weight: 700; margin: 0 0 4px; color: var(--text-primary); }
+    .pb-sub { color: var(--text-secondary); font-size: 0.875rem; margin: 0 0 14px; }
+    .pb-steps { margin: 0; padding-left: 20px; color: var(--text-primary); font-size: 0.9rem; line-height: 1.7; }
+    .pb-steps b { color: var(--accent-text); }
+    .pb-drop {
+        display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+        min-height: 120px; padding: 20px; text-align: center;
+        border: 2px dashed var(--border-light); border-radius: var(--radius-md);
+        background: var(--bg-primary); cursor: pointer; color: var(--text-secondary);
+    }
+    .pb-drop.drag, .pb-drop:focus-within { border-color: var(--accent); background: var(--accent-light); }
+    .pb-drop strong { color: var(--text-primary); font-size: 1rem; }
+    .pb-drop input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+    .pb-file { margin-top: 8px; font-weight: 600; color: var(--text-primary); word-break: break-all; }
+    .pb-actions { display: flex; gap: 12px; margin-top: 14px; flex-wrap: wrap; }
+    .pb-actions .btn { height: 46px; padding: 0 24px; }
+    .pb-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin: 14px 0; }
+    .pb-stat { border: 1px solid var(--border-light); border-radius: var(--radius-md); padding: 12px 14px; background: var(--bg-primary); }
+    .pb-stat .k { font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-secondary); }
+    .pb-stat .v { font-size: 1.4rem; font-weight: 700; color: var(--text-primary); }
+    .pb-stat.warn { border-left: 4px solid var(--warning); }
+    .pb-list { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+    .pb-list li { padding: 8px 12px; border: 1px solid var(--border-light); border-radius: var(--radius-sm); background: var(--bg-primary); font-size: 0.875rem; }
+    .pb-list li .d { font-weight: 700; margin-right: 8px; }
+    details.pb-more { margin-top: 12px; }
+    details.pb-more summary { cursor: pointer; font-weight: 600; color: var(--text-primary); }
+    .pb-banner { padding: 12px 14px; border-radius: var(--radius-md); font-weight: 600; margin-top: 12px; }
+    .pb-banner.ok { background: var(--success-light); color: var(--success-text); border: 1px solid var(--success); }
+    .pb-banner.err { background: var(--danger-light); color: var(--danger-text); border: 1px solid var(--danger); }
+    .pb-banner.info { background: var(--warning-light); color: var(--warning-text); border: 1px solid var(--warning); }
+    .pb-check-row { display: flex; align-items: center; gap: 10px; padding: 10px 12px; min-height: 48px;
+        border: 1px solid var(--border-light); border-radius: var(--radius-sm); background: var(--bg-primary); cursor: pointer; }
+    .pb-check-row input { width: 20px; height: 20px; accent-color: var(--accent-fill); flex: none; }
+    .pb-check-row .n { font-weight: 600; }
+    .pb-check-row .m { color: var(--text-secondary); font-size: 0.82rem; margin-left: auto; text-align: right; }
+    .pb-assign { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: end; }
+    .pb-assign .btn { height: 44px; }
+    .pb-daygroup { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
+    .pb-day { display: flex; align-items: center; gap: 10px; font-weight: 700; color: var(--text-primary); padding: 4px 2px; }
+    .pb-day input { width: 20px; height: 20px; accent-color: var(--accent-fill); }
+    .pb-day span { font-weight: 500; color: var(--text-secondary); }
+    /* Fixed (not sticky: body is the scroll container here, which defeats
+       sticky). Shown only while rows are ticked. */
+    .pb-assign { position: fixed; left: 50%; transform: translateX(-50%); bottom: 12px; z-index: 50;
+        width: min(920px, calc(100% - 24px)); background: var(--bg-primary);
+        border: 1px solid var(--border-light); border-radius: var(--radius-md); padding: 12px; box-shadow: var(--shadow-lg); }
+    .pb-assign .combo-list { bottom: 100%; top: auto; }
+    .pb-wrap.has-bar { padding-bottom: 200px; }
+    .pb-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+    .pb-tab { border: 1px solid var(--border-light); background: var(--bg-primary); border-radius: 999px; padding: 6px 14px;
+        font-weight: 600; font-size: 0.85rem; color: var(--text-secondary); cursor: pointer; }
+    .pb-tab.active { background: var(--accent-fill); border-color: var(--accent-fill); color: #fff; }
+    .pb-empty { color: var(--text-secondary); font-size: 0.9rem; padding: 10px 0; }
+    @media (max-width: 600px) {
+        .pb-assign { grid-template-columns: 1fr; }
+        .pb-actions .btn { flex: 1; }
+        .pb-check-row { flex-wrap: wrap; }
+        .pb-check-row .m { margin-left: 30px; text-align: left; }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-container">
+    <header class="page-header">
+        <div class="header-content header-three-col">
+            <div class="header-left">
+                <a href="{{ url_for('index') }}" class="back-btn">
+                    <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path d="M19 12H5M12 19l-7-7 7-7"/>
+                    </svg>
+                    Back
+                </a>
+            </div>
+            <div class="header-center"><h1 class="page-title">PagarBook Upload</h1></div>
+            <div class="header-right"></div>
+        </div>
+    </header>
+
+    <main class="main-content pb-wrap">
+        <!-- 1. Upload -->
+        <section class="pb-card">
+            <h2>1 · Upload today's Muster Roll</h2>
+            <p class="pb-sub">Every morning. Uploading the same days again is safe; each day is simply refreshed.</p>
+            <ol class="pb-steps">
+                <li>PagarBook → <b>Reports</b> → <b>Muster Roll Report</b> → download icon</li>
+                <li>Columns: make sure <b>Staff Id</b> is ticked</li>
+                <li>Date: <b>this salary cycle</b> (1st of the month to today; on the 1st, pick last month. Today itself is skipped until tomorrow) · Format: <b>Excel</b> → <b>Generate Report</b></li>
+                <li>Open the <b>Downloads</b> tab in PagarBook and download the file</li>
+                <li>Choose it below → <b>Check file</b> → <b>Apply</b></li>
+            </ol>
+            <label class="pb-drop" id="pbDrop" style="margin-top:14px; position:relative;">
+                <input type="file" id="pbFile" accept=".xlsx">
+                <strong>Choose the Muster Roll (.xlsx)</strong>
+                <span>or drop it here</span>
+                <span class="pb-file" id="pbFileName"></span>
+            </label>
+            <div class="pb-actions">
+                <button class="btn btn-secondary" id="pbPreviewBtn" type="button" disabled>Check file</button>
+                <button class="btn btn-primary" id="pbApplyBtn" type="button" disabled>Apply</button>
+            </div>
+            <div id="pbResult"></div>
+            <p class="pb-sub" id="pbLast" style="margin:12px 0 0;"></p>
+        </section>
+
+        <!-- 2. Daily checks -->
+        <section class="pb-card">
+            <h2>2 · Daily checks</h2>
+            <p class="pb-sub">Fix these after each upload, so every paid day lands on a project.</p>
+            <div class="pb-tabs" role="tablist">
+                <button class="pb-tab active" data-k="no_project" type="button">Present, no project <span id="cnt_no_project"></span></button>
+                <button class="pb-tab" data-k="no_punch" type="button">Tagged, no punch <span id="cnt_no_punch"></span></button>
+                <button class="pb-tab" data-k="not_uploaded" type="button">Not uploaded yet <span id="cnt_not_uploaded"></span></button>
+            </div>
+            <p class="pb-sub" id="pbCheckHelp"></p>
+            <div id="pbCheckList" class="pb-list" style="margin-top:0"></div>
+            <div class="pb-assign" id="pbAssign" style="display:none">
+                <div class="entry-field">
+                    <label id="pbAssignLabel">Project for the ticked rows</label>
+                    <div id="projectCombo" class="combo">
+                        <input type="text" id="projectSearch" class="select-input combo-search"
+                               placeholder="-- Select project --" autocomplete="off"
+                               role="combobox" aria-expanded="false" aria-autocomplete="list">
+                        <input type="hidden" id="entryProject" value="">
+                        <div id="projectComboList" class="combo-list" style="display: none;"></div>
+                    </div>
+                </div>
+                <button class="btn btn-primary" id="pbAssignBtn" type="button">Set project</button>
+            </div>
+        </section>
+    </main>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/pagarbook.js') }}?v=20261218a"></script>
+{% endblock %}

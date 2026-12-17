@@ -35,6 +35,12 @@ def require_api_key(f):
     return wrapper
 
 
+def normalize_staff_id(value):
+    """PagarBook Staff IDs are short codes like '011'. Blank clears the link."""
+    value = str(value or '').strip()
+    return value or None
+
+
 @salary_bp.route('/api/salary', methods=['GET'])
 def get_all_salaries():
     """Get all salary records grouped by month."""
@@ -359,9 +365,10 @@ def update_worker_salary(worker_id):
     name = data.get('name')
     team = data.get('team')
     monthly_salaried = data.get('monthly_salaried')
+    staff_id = data.get('pagarbook_staff_id')
 
     if (base_salary is None and designation is None and name is None
-            and team is None and monthly_salaried is None):
+            and team is None and monthly_salaried is None and staff_id is None):
         return jsonify({'error': 'At least one field (name, designation, team, base_salary_per_day, monthly_salaried) is required'}), 400
 
     worker = Worker.query.get(worker_id)
@@ -381,6 +388,14 @@ def update_worker_salary(worker_id):
         worker.base_salary_per_day = base_salary
     if monthly_salaried is not None:
         worker.monthly_salaried = bool(monthly_salaried)
+    # PagarBook Staff ID: links the worker to their face punches. A label for
+    # pay purposes, but it must be unique - one person, one ID.
+    if staff_id is not None:
+        staff_id = normalize_staff_id(staff_id)
+        if staff_id and Worker.query.filter(Worker.pagarbook_staff_id == staff_id,
+                                            Worker.id != worker_id).first():
+            return jsonify({'error': f'PagarBook ID {staff_id} is already used by another worker'}), 400
+        worker.pagarbook_staff_id = staff_id
 
     pay_changed = base_salary is not None or monthly_salaried is not None
 

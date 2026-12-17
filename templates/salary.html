@@ -217,6 +217,12 @@
                     <label>Base Salary/Day</label>
                     <input type="number" id="newSalary" min="0" step="50" placeholder="Optional - set later">
                 </div>
+                <div class="form-group">
+                    <!-- Links the worker to their PagarBook face punches; without
+                         it supervisors can't tag them and uploads skip them. -->
+                    <label>PagarBook Staff ID</label>
+                    <input type="text" id="newStaffId" maxlength="20" placeholder="e.g. 024 - from PagarBook's staff list">
+                </div>
                 <button type="submit" class="submit-btn">Add Worker</button>
             </form>
         </div>
@@ -239,5 +245,5 @@
 
 {% block scripts %}
 <!-- Excel export is generated server-side (GET /api/salary/export) -->
-<script src="{{ url_for('static', filename='js/salary.js') }}"></script>
+<script src="{{ url_for('static', filename='js/salary.js') }}?v=20261218a"></script>
 {% endblock %}

@@ -80,6 +80,32 @@ def run_migrations(app):
                     db.session.commit()
                     app.logger.info("Migration: added worker.team")
 
+                # PagarBook Staff ID: links a worker to their face-punch record
+                # in the office's Muster Roll upload (see routes/pagarbook.py).
+                if 'pagarbook_staff_id' not in worker_cols:
+                    db.session.execute(text(
+                        'ALTER TABLE worker ADD COLUMN pagarbook_staff_id VARCHAR(20) NULL'
+                    ))
+                    db.session.execute(text(
+                        'CREATE UNIQUE INDEX uq_worker_pagarbook_staff_id '
+                        'ON worker (pagarbook_staff_id)'
+                    ))
+                    db.session.commit()
+                    app.logger.info("Migration: added worker.pagarbook_staff_id")
+
+            # Face-punch facts from PagarBook, written by the Muster Roll upload.
+            for col, ddl in (
+                ('pb_state', 'VARCHAR(10) NULL'),
+                ('punch_in', 'VARCHAR(5) NULL'),
+                ('punch_out', 'VARCHAR(5) NULL'),
+                ('worked_minutes', 'INTEGER NULL'),
+                ('pb_synced_at', 'DATETIME NULL'),
+            ):
+                if col not in columns:
+                    db.session.execute(text(f'ALTER TABLE attendance ADD COLUMN {col} {ddl}'))
+                    db.session.commit()
+                    app.logger.info(f"Migration: added attendance.{col}")
+
             # Per-month snapshot of the pay model. Stored on each salary row so a
             # later pay-type change can never rewrite how an earlier month was
             # paid. Backfilled once, right after the column is added: a month is
@@ -253,9 +279,11 @@ def create_app(config_name=None):
     # Register API blueprints
     from routes.attendance import attendance_bp
     from routes.salary import salary_bp
+    from routes.pagarbook import pagarbook_bp
 
     app.register_blueprint(attendance_bp)
     app.register_blueprint(salary_bp)
+    app.register_blueprint(pagarbook_bp)
 
     @app.after_request
     def no_store_api(response):
@@ -298,6 +326,10 @@ def create_app(config_name=None):
     @app.route('/salary')
     def salary_page():
         return render_template('salary.html')
+
+    @app.route('/pagarbook')
+    def pagarbook_page():
+        return render_template('pagarbook.html')
 
     # Health check
     @app.route('/api/health')
