@@ -113,7 +113,9 @@ python import_data.py --summary
 
 ## Styling
 
-Same look as VISMA - AGGREGATOR: high-contrast tokens + glassmorphism.
+Plain and minimal: near-white page, white boxes, one thin line around each.
+No glass, blur, gradients, coloured grounds or side stripes (the owner had them
+removed in December 2026; VISMA - AGGREGATOR still has the glass look).
 
 - **Colour lives in the `:root` of `static/css/style.css`.** The palette is
   measured for ordinary LCDs: `--border-light` / `--border-medium` clear 3:1
@@ -123,14 +125,9 @@ Same look as VISMA - AGGREGATOR: high-contrast tokens + glassmorphism.
   `--accent-fill`. Likewise `--success` / `--danger` / `--warning` are fills
   that take a white label, and `--*-text` is for coloured text on the
   `--*-light` / `--*-bg` tints.
-- **Glass** is `static/css/glass.css` (after style.css) over the still,
-  coloured ground in `static/css/ambient.css` (last). glass.css repaints
-  fills only; borders stay style.css's tokens. Blur only large surfaces
-  (header, panels, modals, menus), never repeated rows/cards; only glass a
-  surface that has a border at that width. A blurred panel traps absolute
-  dropdowns in its stacking context, so panels holding one get a z-index.
-- Page-level `<style>` blocks (attendance.html) load after glass.css, so
-  they must use `var(--glass-card, ...)` themselves.
+- **Shadows** are only for what floats over the page: `--shadow-lg` (menus,
+  PagarBook's bottom bar), `--shadow-xl` (dialogs). Hover changes a border or
+  fill, never the position.
 - When a stylesheet changes, bump its `?v=` in `templates/base.html`.
 
 ## API Endpoints

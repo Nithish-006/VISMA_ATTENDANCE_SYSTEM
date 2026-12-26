@@ -13,8 +13,8 @@
        MEASURED, not eyeballed: tuned for ordinary LCD panels, not just good
        monitors. Every line/boundary token clears WCAG's 3:1 for UI edges and
        all text clears 4.5:1 on the surface it actually sits on.
-         --border-light   3.67 white | 3.25 page | 3.03 tertiary
-         --border-medium  5.15 white | 4.56 page | 4.25 tertiary
+         --border-light   3.67 white | 3.49 page | 3.20 tertiary
+         --border-medium  5.15 white | 4.90 page | 4.48 tertiary
        Don't add faint hairlines (rgba(0,0,0,0.06)-style) - use --border-light.
        RULE: --accent (coral) is for bars, borders and focus; --accent-text is
        for coral TEXT; --accent-fill is for a coloured surface that carries a
@@ -24,10 +24,9 @@
 
     /* ---- Surfaces: three distinct levels -------------------------------- */
     --bg-primary: #FFFFFF;       /* cards / panels / inputs */
-    --bg-secondary: #F3F1EB;     /* page - warm ivory */
-    --bg-tertiary: #ECE9E1;      /* soft fill: hover, table head, wells */
+    --bg-secondary: #FAF9F7;     /* page - near white */
+    --bg-tertiary: #F1EFEA;      /* soft fill: hover, table head, wells */
     --bg-track: #E2DED3;         /* quiet channels: progress tracks */
-    --bg-glass: rgba(255, 255, 255, 0.58);
 
     /* ---- Text ------------------------------------------------------------ */
     --text-primary: #1F1E1D;
@@ -71,19 +70,17 @@
     --gradient-subtle: var(--bg-tertiary);
     --gradient-card: var(--bg-primary);
 
-    /* Shadows roughly doubled: at 2-5% black a shadow is below what an LCD
-       renders. They now support the border's edge instead of doing nothing. */
-    --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.10), 0 1px 2px rgba(0, 0, 0, 0.06);
-    --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.10), 0 2px 4px rgba(0, 0, 0, 0.06);
-    --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.12), 0 4px 8px rgba(0, 0, 0, 0.06);
-    --shadow-xl: 0 24px 60px -16px rgba(31, 30, 29, 0.32);
+    /* Flat: a line marks an edge, never a shadow. Only what floats over the
+       page (menus, bottom bars, dialogs) gets one. */
+    --shadow-lg: 0 4px 16px rgba(0, 0, 0, 0.10);
+    --shadow-xl: 0 12px 40px rgba(0, 0, 0, 0.18);
     --shadow-glow: 0 0 0 4px var(--accent-glow);
     --shadow-success-glow: 0 0 0 4px var(--success-glow);
-    --radius-sm: 8px;
-    --radius-md: 12px;
-    --radius-lg: 16px;
-    --radius-xl: 20px;
-    --radius-2xl: 24px;
+    --radius-sm: 6px;
+    --radius-md: 8px;
+    --radius-lg: 10px;
+    --radius-xl: 10px;
+    --radius-2xl: 12px;
     --font-display: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
     --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
     --font-wordmark: 'Newsreader', Georgia, 'Times New Roman', serif;
@@ -136,19 +133,13 @@ optgroup {
 }
 
 /* ============================================
-   LANDING PAGE - STATE OF THE ART
+   HOME & SIGN-IN: a short centred column
    ============================================ */
 .landing-page {
     min-height: 100vh;
     display: flex;
     flex-direction: column;
-    background: var(--bg-secondary);
-    position: relative;
-    overflow: hidden;
-    color: var(--text-primary);
 }
-
-/* Background Shapes Removed */
 
 .landing-content {
     flex: 1;
@@ -156,231 +147,70 @@ optgroup {
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    padding: 60px 24px;
-    position: relative;
-    z-index: 10;
-    gap: 60px;
+    gap: 32px;
+    padding: 40px 16px;
 }
 
-/* Hero */
-.landing-hero {
-    text-align: center;
-}
+.landing-hero { text-align: center; }
 
 .brand-logo {
-    width: 100px;
-    height: 100px;
-    border-radius: 24px;
+    display: block;
+    width: 72px;
+    height: 72px;
+    margin: 0 auto 12px;
+    border: 1px solid var(--border-light);
+    border-radius: var(--radius-2xl);
     object-fit: cover;
-    margin: 0 auto 32px;
-    box-shadow: 0 20px 40px rgba(0, 0, 0, 0.1);
-    border: 1px solid rgba(255, 255, 255, 0.5);
-    background: white;
+    background: var(--bg-primary);
 }
 
 .brand-name {
     font-family: var(--font-wordmark);
-    font-size: 3.6rem;
+    font-size: 2.25rem;
     font-weight: 500;
-    letter-spacing: -0.01em;
-    margin: 0;
-    color: var(--text-primary);
-    text-shadow: none;
+    line-height: 1.2;
 }
 
-.brand-divider {
-    width: 64px;
-    height: 3px;
-    background: var(--accent);
-    margin: 22px auto;
-    border-radius: 2px;
-}
+.brand-subtitle { font-size: 0.9375rem; color: var(--text-tertiary); }
 
-.brand-subtitle {
-    font-size: 1.0625rem;
-    font-weight: 500;
-    color: var(--text-secondary);
-    margin: 0;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-}
-
-/* Cards */
+/* One row per page of the app */
 .module-nav {
     display: flex;
-    gap: 32px;
+    flex-direction: column;
+    gap: 10px;
     width: 100%;
-    max-width: 800px;
-    perspective: 1000px;
+    max-width: 440px;
 }
 
 .module-card {
-    flex: 1;
-    background: #ffffff;
     border: 1px solid var(--border-light);
-    border-radius: 24px;
+    border-radius: var(--radius-lg);
+    background: var(--bg-primary);
+    color: var(--text-primary);
     text-decoration: none;
-    transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
-    overflow: hidden;
-    position: relative;
-    box-shadow:
-        0 10px 15px -3px rgba(0, 0, 0, 0.05),
-        0 4px 6px -2px rgba(0, 0, 0, 0.025);
 }
 
-/* Discrete Block Colors — Claude coral + warm slate */
-.module-card:first-child {
-    /* Attendance: Claude coral */
-    background: var(--accent-fill);
-    border: none;
-    box-shadow: 0 10px 20px rgba(217, 119, 87, 0.28);
-}
-
-.module-card:first-child:hover {
-    background: var(--accent-fill-hover);
-    transform: translateY(-8px);
-    box-shadow: 0 20px 30px rgba(217, 119, 87, 0.36);
-}
-
-.module-card:nth-child(2) {
-    /* Salary: warm slate ink */
-    background: #3E3A33;
-    border: none;
-    box-shadow: 0 10px 20px rgba(31, 30, 27, 0.22);
-}
-
-.module-card:nth-child(2):hover {
-    background: #2D2A24;
-    transform: translateY(-8px);
-    box-shadow: 0 20px 30px rgba(31, 30, 27, 0.3);
-}
-
-/* Make text white inside the colored blocks */
-.module-card:first-child .module-name,
-.module-card:first-child .module-desc,
-.module-card:nth-child(2) .module-name,
-.module-card:nth-child(2) .module-desc {
-    color: white;
-}
-
-.module-card::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    height: 100%;
-    background: linear-gradient(135deg, rgba(255, 255, 255, 0.4) 0%, transparent 100%);
-    opacity: 0;
-    transition: opacity 0.3s ease;
-}
-
-.module-card:hover::before {
-    opacity: 1;
-}
+.module-card:hover { border-color: var(--accent); background: var(--accent-light); }
 
 .module-card-inner {
-    padding: 40px;
-    display: flex;
-    flex-direction: column;
-    gap: 24px;
-    height: 100%;
-}
-
-.module-icon-wrap {
-    width: 64px;
-    height: 64px;
-    background: rgba(255, 255, 255, 0.2);
-    border: 1px solid rgba(255, 255, 255, 0.3);
-    border-radius: 18px;
     display: flex;
     align-items: center;
-    justify-content: center;
-    color: white;
-    box-shadow: none;
-    transition: all 0.3s ease;
+    gap: 14px;
+    padding: 16px;
 }
 
-.module-card:hover .module-icon-wrap {
-    transform: scale(1.1);
-    background: white;
-    color: inherit;
-    /* This will need specific handling or defaulting to the card's theme color */
-    box-shadow: 0 10px 20px rgba(0, 0, 0, 0.1);
-    border-color: white;
-}
+.module-icon-wrap { display: flex; flex: none; color: var(--accent-text); }
+.module-icon-wrap svg { width: 24px; height: 24px; }
+.module-info { flex: 1; min-width: 0; }
+.module-name { font-size: 1.0625rem; font-weight: 600; line-height: 1.3; }
+.module-desc { font-size: 0.875rem; line-height: 1.4; color: var(--text-tertiary); }
+.module-arrow { display: flex; flex: none; color: var(--text-tertiary); }
 
-/* Specific hover colors for icons when background becomes white */
-.module-card:first-child:hover .module-icon-wrap {
-    color: var(--accent-text);
-}
-
-.module-card:nth-child(2):hover .module-icon-wrap {
-    color: #26241F;
-}
-
-/* Remove specific nth-child rules that were compatible with white backgrounds, we are using global transparency now */
-.module-card:nth-child(2) .module-icon-wrap {
-    background: rgba(255, 255, 255, 0.2);
-    border-color: rgba(255, 255, 255, 0.3);
-    color: white;
-    box-shadow: none;
-}
-
-.module-name {
-    font-size: 1.5rem;
-    font-weight: 700;
-    color: var(--text-primary);
-    margin: 0 0 8px 0;
-}
-
-.module-desc {
-    font-size: 1rem;
-    color: var(--text-secondary);
-    margin: 0;
-    line-height: 1.6;
-}
-
-.module-arrow {
-    width: 44px;
-    height: 44px;
-    background: rgba(255, 255, 255, 0.2);
-    border-radius: 12px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    color: white;
-    transition: all 0.3s ease;
-    align-self: flex-start;
-    margin-top: auto;
-}
-
-.module-card:hover .module-arrow {
-    background: white;
-    color: inherit;
-    transform: translateX(4px);
-}
-
-.module-card:first-child:hover .module-arrow {
-    color: var(--accent-text);
-}
-
-.module-card:nth-child(2):hover .module-arrow {
-    color: #26241F;
-}
-
-/* Footer */
 .landing-footer {
-    padding: 32px;
+    padding: 24px 16px;
     text-align: center;
     color: var(--text-tertiary);
     font-size: 0.875rem;
-    position: relative;
-    z-index: 10;
-}
-
-.landing-footer p {
-    margin: 0;
 }
 
 /* ============================================
@@ -392,9 +222,7 @@ optgroup {
 }
 
 .page-header {
-    background: var(--bg-glass);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
+    background: var(--bg-primary);
     border-bottom: 1px solid var(--border-light);
     padding: 0 24px;
     position: sticky;
@@ -524,11 +352,10 @@ optgroup {
 .btn-primary {
     background: var(--gradient-accent);
     color: white;
-    box-shadow: var(--shadow-sm);
 }
 
 .btn-primary:hover {
-    box-shadow: var(--shadow-md);
+    background: var(--accent-fill-hover);
 }
 
 .btn-primary:disabled {
@@ -562,11 +389,10 @@ optgroup {
 .btn-success {
     background: var(--gradient-success);
     color: white;
-    box-shadow: var(--shadow-sm);
 }
 
 .btn-success:hover {
-    box-shadow: var(--shadow-md);
+    background: var(--success-text);
 }
 
 /* Legacy button support */
@@ -608,11 +434,10 @@ optgroup {
     font-size: 0.9375rem;
     font-weight: 500;
     cursor: pointer;
-    box-shadow: var(--shadow-sm);
 }
 
 .save-btn:hover {
-    box-shadow: var(--shadow-md);
+    background: var(--accent-fill-hover);
 }
 
 .save-btn:disabled {
@@ -672,7 +497,6 @@ optgroup {
     border-radius: 12px;
     padding: 4px;
     gap: 4px;
-    box-shadow: inset 0 1px 2px rgba(31, 30, 27, 0.06);
 }
 
 .tab-btn {
@@ -693,7 +517,6 @@ optgroup {
 .tab-btn.active {
     background: var(--bg-primary);
     color: var(--text-primary);
-    box-shadow: var(--shadow-sm);
 }
 
 .tab-btn:hover:not(.active) {
@@ -821,15 +644,12 @@ optgroup {
     border-radius: var(--radius-xl);
     border: 1px solid var(--border-light);
     overflow: hidden;
-    box-shadow: var(--shadow-sm);
 }
 
 .edit-title {
     font-size: 0.8125rem;
     font-weight: 600;
     color: var(--text-secondary);
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
     padding: 18px 24px;
     background: var(--gradient-subtle);
     border-bottom: 1px solid var(--border-light);
@@ -837,14 +657,6 @@ optgroup {
     display: flex;
     align-items: center;
     gap: 12px;
-}
-
-.edit-title::before {
-    content: '';
-    width: 4px;
-    height: 20px;
-    background: var(--gradient-accent);
-    border-radius: 2px;
 }
 
 .edit-title .count {
@@ -881,36 +693,14 @@ optgroup {
     transition: all 0.2s ease;
 }
 
-.worker-card::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    height: 4px;
-    background: var(--accent);
-    opacity: 0.5;
-    transition: opacity 0.2s ease;
-}
-
 .worker-card:hover {
     border-color: var(--accent);
-    box-shadow: 0 8px 24px rgba(217, 119, 87, 0.12);
-}
-
-.worker-card.has-status::before {
-    background: var(--gradient-accent);
 }
 
 /* Marked worker cards - green highlight */
 .worker-card.marked {
     border-color: var(--success);
-    background: linear-gradient(180deg, var(--success-light) 0%, var(--success-bg) 100%);
-}
-
-.worker-card.marked::before {
-    background: var(--success);
-    opacity: 1;
+    background: var(--success-light);
 }
 
 /* Green tick indicator - bottom right */
@@ -1060,8 +850,6 @@ optgroup {
     font-size: 0.6875rem;
     font-weight: 600;
     color: var(--text-secondary);
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
 }
 
 .input-group input {
@@ -1119,8 +907,6 @@ optgroup {
     width: 100%;
     height: 100%;
     background: rgba(20, 18, 15, 0.62);
-    backdrop-filter: blur(4px);
-    -webkit-backdrop-filter: blur(4px);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -1332,8 +1118,6 @@ optgroup {
     font-size: 0.625rem;
     font-weight: 700;
     margin-top: 2px;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
 }
 
 .day-cell.p .day-status {
@@ -1359,7 +1143,6 @@ optgroup {
     border-radius: 4px;
     font-weight: 700;
     line-height: 1;
-    box-shadow: var(--shadow-sm);
 }
 
 /* Add Labour Form */
@@ -1408,11 +1191,10 @@ optgroup {
     font-size: 1rem;
     font-weight: 600;
     cursor: pointer;
-    box-shadow: var(--shadow-sm);
 }
 
 .submit-btn:hover {
-    box-shadow: var(--shadow-md);
+    background: var(--accent-fill-hover);
 }
 
 /* ============================================
@@ -1496,7 +1278,6 @@ input.inline-edit-input:focus {
     border: 1px solid var(--border-light);
     border-radius: var(--radius-xl);
     overflow: hidden;
-    box-shadow: var(--shadow-sm);
 }
 
 .month-header {
@@ -1571,8 +1352,6 @@ input.inline-edit-input:focus {
     display: inline-flex;
     align-items: center;
     gap: 8px;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
 }
 
 .team-label::before {
@@ -1603,8 +1382,6 @@ th {
     font-size: 0.75rem;
     font-weight: 700;
     color: var(--text-secondary);
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
     border-bottom: 2px solid var(--border-light);
     white-space: nowrap;
 }
@@ -1760,8 +1537,6 @@ tr:hover td {
     font-size: 0.6875rem;
     font-weight: 600;
     color: var(--text-tertiary);
-    text-transform: uppercase;
-    letter-spacing: 0.03em;
     margin-bottom: 2px;
 }
 
@@ -1826,22 +1601,10 @@ tr:hover td {
     overflow: hidden;
 }
 
-.summary-card::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 4px;
-    height: 100%;
-    background: var(--gradient-accent);
-}
-
 .summary-label {
     font-size: 0.75rem;
     font-weight: 600;
     color: var(--text-secondary);
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
     margin-bottom: 8px;
 }
 
@@ -1871,8 +1634,6 @@ tr:hover td {
     color: var(--text-secondary);
     display: block;
     margin-bottom: 4px;
-    text-transform: uppercase;
-    letter-spacing: 0.03em;
 }
 
 .summary-item .value {
@@ -1911,7 +1672,6 @@ tr:hover td {
     background: var(--gradient-subtle);
     font-weight: 700;
     font-size: 0.75rem;
-    text-transform: uppercase;
 }
 
 tr.total-row {
@@ -1959,7 +1719,6 @@ tr.total-row td {
     padding: 20px;
     border-radius: var(--radius-xl);
     border: 1px solid var(--border-light);
-    box-shadow: var(--shadow-sm);
     margin-bottom: 24px;
 }
 
@@ -1973,8 +1732,6 @@ tr.total-row td {
     font-size: 0.6875rem;
     font-weight: 600;
     color: var(--text-secondary);
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
 }
 
 .summary-filters .filter-group .date-input,
@@ -2047,7 +1804,6 @@ tr.total-row td {
 .summary-mode-btn.active {
     background: var(--bg-primary);
     color: var(--accent-text);
-    box-shadow: var(--shadow-sm);
 }
 
 /* Date / range choosers */
@@ -2128,10 +1884,6 @@ tr.total-row td {
     color: var(--text-secondary);
 }
 
-.dss-present { background: var(--success-bg); color: var(--success-text); }
-.dss-absent { background: var(--danger-bg); color: var(--danger-text); }
-.dss-ot { background: var(--warning-bg); color: var(--warning-text); }
-.dss-days { background: var(--accent-light); color: var(--accent-text); }
 
 /* Day view — present workers grouped by project (rows reuse .marked-row) */
 .day-project-group { margin-bottom: 22px; }
@@ -2190,8 +1942,6 @@ tr.total-row td {
 .summary-block-title {
     font-size: 0.8125rem;
     font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
     color: var(--text-tertiary);
     margin: 22px 0 12px;
 }
@@ -2205,17 +1955,13 @@ tr.total-row td {
 .period-worker-card {
     background: var(--bg-primary);
     border: 1px solid var(--border-light);
-    border-left: 4px solid var(--accent);
     border-radius: var(--radius-md);
     padding: 14px 16px;
     cursor: pointer;
-    box-shadow: var(--shadow-sm);
-    transition: box-shadow 0.15s ease, transform 0.15s ease;
 }
 
 .period-worker-card:hover {
-    box-shadow: var(--shadow-md);
-    transform: translateY(-1px);
+    border-color: var(--accent);
 }
 
 .pwc-head {
@@ -2244,10 +1990,9 @@ tr.total-row td {
     padding: 3px 10px;
     border-radius: 999px;
     white-space: nowrap;
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
 }
-
-.pwc-pill.present { background: var(--success-bg); color: var(--success-text); }
-.pwc-pill.ot { background: var(--warning-bg); color: var(--warning-text); }
 
 .pwc-meta {
     font-size: 0.8125rem;
@@ -2261,8 +2006,6 @@ tr.total-row td {
 .pwc-label {
     font-size: 0.6875rem;
     font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
     color: var(--text-tertiary);
     margin-right: 6px;
 }
@@ -2318,34 +2061,10 @@ tr.total-row td {
     overflow: hidden;
 }
 
-.summary-stat-card::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 4px;
-    height: 100%;
-    background: var(--gradient-accent);
-}
-
-.summary-stat-card.stat-success::before {
-    background: var(--gradient-success);
-}
-
-.summary-stat-card.stat-accent::before {
-    background: var(--gradient-accent);
-}
-
-.summary-stat-card.stat-info::before {
-    background: var(--gradient-warm);
-}
-
 .summary-stat-label {
     font-size: 0.75rem;
     font-weight: 600;
     color: var(--text-secondary);
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
     margin-bottom: 6px;
 }
 
@@ -2363,14 +2082,6 @@ tr.total-row td {
     display: flex;
     align-items: center;
     gap: 8px;
-}
-
-.summary-section-title::before {
-    content: '';
-    width: 4px;
-    height: 16px;
-    background: var(--gradient-accent);
-    border-radius: 2px;
 }
 
 .project-breakdown {
@@ -2406,14 +2117,6 @@ tr.total-row td {
 
 .pb-stat strong {
     color: var(--text-primary);
-}
-
-.pb-stat.stat-present strong {
-    color: var(--success-text);
-}
-
-.pb-stat.stat-ot strong {
-    color: var(--accent-text);
 }
 
 .daily-breakdown-table-wrap,
@@ -2452,8 +2155,6 @@ tr.total-row td {
     background: var(--gradient-subtle);
     font-weight: 700;
     font-size: 0.75rem;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
     color: var(--text-secondary);
     text-align: left;
     white-space: nowrap;
@@ -2605,79 +2306,6 @@ tr.total-row td {
         right: 8px;
     }
 
-    /* Landing page mobile */
-    .landing-page::before {
-        height: 45%;
-    }
-
-    .landing-content {
-        padding: 40px 20px;
-        gap: 40px;
-    }
-
-    .brand-logo {
-        width: 70px;
-        height: 70px;
-        border-radius: 16px;
-        margin-bottom: 20px;
-    }
-
-    .brand-name {
-        font-size: 2rem;
-    }
-
-    .brand-divider {
-        width: 50px;
-        margin: 16px auto;
-    }
-
-    .brand-subtitle {
-        font-size: 0.8125rem;
-    }
-
-    .module-nav {
-        flex-direction: column;
-        gap: 16px;
-    }
-
-    .module-card-inner {
-        padding: 24px;
-        flex-direction: row;
-        align-items: center;
-        gap: 16px;
-    }
-
-    .module-icon-wrap {
-        width: 50px;
-        height: 50px;
-        border-radius: 12px;
-        flex-shrink: 0;
-    }
-
-    .module-icon-wrap svg {
-        width: 26px;
-        height: 26px;
-    }
-
-    .module-info {
-        flex: 1;
-        min-width: 0;
-    }
-
-    .module-name {
-        font-size: 1.125rem;
-    }
-
-    .module-desc {
-        font-size: 0.8125rem;
-    }
-
-    .module-arrow {
-        width: 36px;
-        height: 36px;
-        align-self: center;
-    }
-
     .worker-grid {
         grid-template-columns: 1fr;
     }
@@ -2787,8 +2415,6 @@ tr.total-row td {
     font-size: 0.75rem;
     font-weight: 700;
     color: var(--text-secondary);
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
     border-bottom: 2px solid var(--border-light);
     white-space: nowrap;
 }
@@ -2892,13 +2518,11 @@ select.edit-input {
 .pay-type-opt[data-val="daily"].active {
     background: var(--success);
     color: white;
-    box-shadow: 0 1px 3px var(--success-glow);
 }
 
 .pay-type-opt[data-val="monthly"].active {
     background: var(--accent-fill);
     color: white;
-    box-shadow: 0 1px 3px var(--accent-glow);
 }
 
 .pay-type-toggle.changed {
@@ -2957,8 +2581,6 @@ select.edit-input {
     font-size: 0.6875rem;
     font-weight: 700;
     color: var(--accent-text);
-    text-transform: uppercase;
-    letter-spacing: 0.03em;
 }
 
 .pay-change-amounts {
@@ -3008,7 +2630,7 @@ select.edit-input {
 }
 
 .edit-save-btn:hover {
-    box-shadow: var(--shadow-md);
+    background: var(--success-text);
 }
 
 .edit-save-btn:disabled {
@@ -3025,10 +2647,10 @@ select.edit-input {
     align-items: center;
     gap: 4px;
     padding: 6px 14px;
-    border: none;
+    border: 1px solid var(--danger);
     border-radius: var(--radius-sm);
-    background: var(--danger);
-    color: white;
+    background: var(--bg-primary);
+    color: var(--danger-text);
     font-size: 0.8125rem;
     font-weight: 600;
     cursor: pointer;
@@ -3037,12 +2659,13 @@ select.edit-input {
 }
 
 .edit-delete-btn:hover {
-    background: var(--danger-text);
-    box-shadow: var(--shadow-md);
+    background: var(--danger-light);
 }
 
 .edit-delete-btn:disabled {
+    border-color: var(--text-tertiary);
     background: var(--text-tertiary);
+    color: white;
     cursor: not-allowed;
 }
 
@@ -3105,7 +2728,6 @@ select.edit-input {
 
 .edit-restore-btn:hover {
     filter: brightness(0.92);
-    box-shadow: var(--shadow-md);
 }
 
 .edit-restore-btn:disabled {
@@ -3198,7 +2820,6 @@ select.edit-input {
     background: var(--bg-primary);
     border: 1px solid var(--border-light);
     border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-sm);
     margin-bottom: 20px;
 }
 
@@ -3228,8 +2849,6 @@ select.edit-input {
 
 .mark-date-label {
     font-size: 0.75rem;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
     color: var(--text-tertiary);
     font-weight: 600;
 }
@@ -3267,7 +2886,6 @@ select.edit-input {
 .mark-day-toggle .day-btn.active {
     background: var(--bg-primary);
     color: var(--text-primary);
-    box-shadow: var(--shadow-sm);
 }
 
 .mark-component {
@@ -3283,7 +2901,6 @@ select.edit-input {
     background: var(--gradient-card);
     border: 1px solid var(--border-light);
     border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-md);
     margin-bottom: 24px;
 }
 
@@ -3296,8 +2913,6 @@ select.edit-input {
 .entry-field > label {
     font-size: 0.75rem;
     font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
     color: var(--text-secondary);
 }
 
@@ -3353,7 +2968,7 @@ select.edit-input {
     background: var(--bg-primary);
     border: 1px solid var(--border-medium);
     border-radius: var(--radius-md);
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+    box-shadow: var(--shadow-lg);
     padding: 4px;
 }
 
@@ -3496,7 +3111,7 @@ select.edit-input {
     background: var(--bg-primary);
     border: 1px solid var(--border-medium);
     border-radius: var(--radius-md);
-    box-shadow: 0 12px 28px rgba(31, 30, 27, 0.16);
+    box-shadow: var(--shadow-lg);
     padding: 6px;
     animation: csPop 0.12s ease;
 }
@@ -3621,15 +3236,11 @@ select.edit-input {
     padding: 14px 18px;
     background: var(--bg-primary);
     border: 1px solid var(--border-light);
-    border-left: 4px solid var(--accent);
     border-radius: var(--radius-md);
-    box-shadow: var(--shadow-sm);
-    transition: box-shadow 0.15s ease, transform 0.15s ease;
 }
 
 .marked-row:hover {
-    box-shadow: var(--shadow-md);
-    transform: translateY(-1px);
+    border-color: var(--accent);
 }
 
 /* While an inline dropdown is open, lift its row above the rows below it.
@@ -3656,8 +3267,6 @@ select.edit-input {
 .mr-role {
     font-size: 0.8125rem;
     color: var(--text-tertiary);
-    text-transform: uppercase;
-    letter-spacing: 0.03em;
 }
 
 .mr-meta {
@@ -3686,8 +3295,6 @@ select.edit-input {
     font-weight: 700;
     padding: 4px 12px;
     border-radius: 999px;
-    text-transform: uppercase;
-    letter-spacing: 0.03em;
 }
 
 .status-pill.P {
@@ -3724,8 +3331,6 @@ select.edit-input {
 .mr-inline-label {
     font-size: 0.6875rem;
     font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
     color: var(--text-tertiary);
 }
 
@@ -4049,7 +3654,6 @@ select.edit-input {
         background: var(--bg-primary);
         border: 1px solid var(--border-light);
         border-radius: var(--radius-md);
-        box-shadow: var(--shadow-sm);
         margin-bottom: 14px;
         padding: 10px 14px 14px;
     }
@@ -4070,8 +3674,6 @@ select.edit-input {
         margin-bottom: 6px;
         font-weight: 700;
         font-size: 0.6875rem;
-        text-transform: uppercase;
-        letter-spacing: 0.04em;
         color: var(--text-tertiary);
     }
 
@@ -4530,8 +4132,6 @@ select.edit-input {
         flex-shrink: 0;
         font-size: 0.625rem;
         font-weight: 700;
-        text-transform: uppercase;
-        letter-spacing: 0.04em;
         color: var(--accent-hover);
     }
 
@@ -4576,7 +4176,7 @@ select.edit-input {
     }
 
     .summary-stat-card {
-        padding: 10px 8px 10px 12px;
+        padding: 10px 8px;
         border-radius: var(--radius-md);
     }
 
@@ -4590,7 +4190,6 @@ select.edit-input {
     .summary-stat-label {
         margin-bottom: 2px;
         font-size: 0.625rem;
-        letter-spacing: 0.02em;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
@@ -4661,7 +4260,6 @@ select.edit-input {
 
     .daily-breakdown-table th {
         font-size: 0.625rem;
-        letter-spacing: 0.04em;
     }
 
     .daily-breakdown-table th:first-child,
@@ -4710,7 +4308,6 @@ select.edit-input {
         background: var(--bg-primary);
         border: 1px solid var(--border-light);
         border-radius: var(--radius-md);
-        box-shadow: var(--shadow-sm);
         -webkit-tap-highlight-color: transparent;
     }
 
@@ -4771,8 +4368,6 @@ select.edit-input {
         content: attr(data-label);
         font-size: 0.625rem;
         font-weight: 700;
-        text-transform: uppercase;
-        letter-spacing: 0.04em;
         color: var(--text-tertiary);
     }
 
