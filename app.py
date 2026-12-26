@@ -1,5 +1,5 @@
 import os
-from flask import Flask, render_template, request
+from flask import Flask, g, redirect, render_template, url_for
 from flask_cors import CORS
 from sqlalchemy import inspect, text
 from config import config
@@ -280,22 +280,23 @@ def create_app(config_name=None):
     from routes.attendance import attendance_bp
     from routes.salary import salary_bp
     from routes.pagarbook import pagarbook_bp
+    from routes.auth import auth_bp, check_access, protect_response, SUPERVISOR
 
+    # Every request passes the sign-in check first. protect_response also marks
+    # everything but static files no-store: API data is live (a cached reply
+    # once made a saved edit look reverted), and pages must not be readable
+    # from the browser's cache after signing out.
+    app.before_request(check_access)
+    app.after_request(protect_response)
+
+    @app.context_processor
+    def signed_in_role():
+        return {'is_supervisor': g.get('role') == SUPERVISOR}
+
+    app.register_blueprint(auth_bp)
     app.register_blueprint(attendance_bp)
     app.register_blueprint(salary_bp)
     app.register_blueprint(pagarbook_bp)
-
-    @app.after_request
-    def no_store_api(response):
-        """Never let the browser/PWA cache API (JSON) responses.
-
-        These return live data. Without this, a saved Worker Pay edit (or any
-        change) could appear to "revert" after a refresh because the page re-read
-        a stale cached /api/... response instead of fetching the updated data.
-        """
-        if request.path.startswith('/api/'):
-            response.headers['Cache-Control'] = 'no-store'
-        return response
 
     # Create database tables
     with app.app_context():
@@ -317,6 +318,8 @@ def create_app(config_name=None):
     # Page routes
     @app.route('/')
     def index():
+        if g.role == SUPERVISOR:  # the tagging screen is all they have
+            return redirect(url_for('attendance_page'))
         return render_template('index.html')
 
     @app.route('/attendance')

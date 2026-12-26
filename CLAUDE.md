@@ -48,6 +48,20 @@ there. The app now splits the job:
   feed read the same attendance rows, so they need no change.
 - One-off enrolment: `scripts/pagarbook_enroll.py` (dry run by default).
 
+### Sign-in
+
+- `routes/auth.py` checks every request. Two shared passwords, one per role:
+  `OFFICE_PASSWORD` (everything) and `SUPERVISOR_PASSWORD` (the tagging page).
+  Both, and a random `SECRET_KEY` (32+ characters), come from the environment
+  only - the repository is public. Missing or weak: nobody can sign in.
+- **Office-only is the default.** A route supervisors need must be added to
+  `SUPERVISOR_ALLOWED`; `PUBLIC` is only for sign-in, static files, the health
+  check and the finance feed (which checks its own `X-API-Key`).
+- Pay fields (`PAY_FIELDS`) are removed from every JSON reply to a supervisor.
+  A new field that reveals pay must be added there.
+- Sign-ins last 7 days (office) / 30 days (supervisor); changing a password
+  signs out everyone who used it.
+
 ## Commands
 
 ```bash
