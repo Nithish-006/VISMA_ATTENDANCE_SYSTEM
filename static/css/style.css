@@ -2196,49 +2196,6 @@ tr.total-row td {
     margin: 22px 0 12px;
 }
 
-.activity-list {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-}
-
-.activity-bar {
-    display: grid;
-    grid-template-columns: 120px 1fr 44px;
-    align-items: center;
-    gap: 12px;
-}
-
-.ab-label {
-    font-size: 0.8125rem;
-    font-weight: 600;
-    color: var(--text-secondary);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-.ab-track {
-    height: 10px;
-    background: var(--bg-track);
-    border-radius: 999px;
-    overflow: hidden;
-}
-
-.ab-fill {
-    display: block;
-    height: 100%;
-    background: var(--accent);
-    border-radius: 999px;
-}
-
-.ab-count {
-    font-size: 0.8125rem;
-    font-weight: 700;
-    color: var(--text-primary);
-    text-align: right;
-}
-
 .period-workers {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
@@ -2313,7 +2270,6 @@ tr.total-row td {
 @media (max-width: 600px) {
     .summary-mode-toggle { display: flex; width: 100%; }
     .summary-mode-btn { flex: 1; }
-    .activity-bar { grid-template-columns: minmax(0, 124px) minmax(0, 1fr) 34px; gap: 8px; }
     /* minmax(0, ...): a plain 1fr grows to fit the longest project list. */
     .period-workers { grid-template-columns: minmax(0, 1fr); }
     .pwc-head { flex-wrap: wrap; }
