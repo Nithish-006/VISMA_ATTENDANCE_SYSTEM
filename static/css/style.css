@@ -13,8 +13,8 @@
        MEASURED, not eyeballed: tuned for ordinary LCD panels, not just good
        monitors. Every line/boundary token clears WCAG's 3:1 for UI edges and
        all text clears 4.5:1 on the surface it actually sits on.
-         --border-light   3.67 white | 3.49 page | 3.20 tertiary
-         --border-medium  5.15 white | 4.90 page | 4.48 tertiary
+         --border-light   3.67 white | 3.25 page | 3.03 tertiary
+         --border-medium  5.15 white | 4.56 page | 4.25 tertiary
        Don't add faint hairlines (rgba(0,0,0,0.06)-style) - use --border-light.
        RULE: --accent (coral) is for bars, borders and focus; --accent-text is
        for coral TEXT; --accent-fill is for a coloured surface that carries a
@@ -24,8 +24,8 @@
 
     /* ---- Surfaces: three distinct levels -------------------------------- */
     --bg-primary: #FFFFFF;       /* cards / panels / inputs */
-    --bg-secondary: #FAF9F7;     /* page - near white */
-    --bg-tertiary: #F1EFEA;      /* soft fill: hover, table head, wells */
+    --bg-secondary: #F3F1EB;     /* page - warm ivory */
+    --bg-tertiary: #ECE9E1;      /* soft fill: hover, table head, wells */
     --bg-track: #E2DED3;         /* quiet channels: progress tracks */
 
     /* ---- Text ------------------------------------------------------------ */
@@ -183,14 +183,17 @@ optgroup {
 }
 
 .module-card {
-    border: 1px solid var(--border-light);
+    border: 1px solid color-mix(in srgb, var(--hue) 85%, var(--text-primary));
     border-radius: var(--radius-lg);
-    background: var(--bg-primary);
+    background: color-mix(in srgb, var(--hue) 20%, #FFFFFF);
     color: var(--text-primary);
     text-decoration: none;
 }
 
-.module-card:hover { border-color: var(--accent); background: var(--accent-light); }
+.module-card:first-child  { --hue: #D97757; }   /* Attendance - coral */
+.module-card:nth-child(2) { --hue: #0E8C8C; }   /* Salary - teal */
+.module-card:nth-child(3) { --hue: #C77522; }   /* PagarBook - amber */
+.module-card:hover { background: color-mix(in srgb, var(--hue) 30%, #FFFFFF); }
 
 .module-card-inner {
     display: flex;
@@ -199,12 +202,12 @@ optgroup {
     padding: 16px;
 }
 
-.module-icon-wrap { display: flex; flex: none; color: var(--accent-text); }
+.module-icon-wrap { display: flex; flex: none; color: color-mix(in srgb, var(--hue) 62%, #000); }
 .module-icon-wrap svg { width: 24px; height: 24px; }
 .module-info { flex: 1; min-width: 0; }
 .module-name { font-size: 1.0625rem; font-weight: 600; line-height: 1.3; }
-.module-desc { font-size: 0.875rem; line-height: 1.4; color: var(--text-tertiary); }
-.module-arrow { display: flex; flex: none; color: var(--text-tertiary); }
+.module-desc { font-size: 0.875rem; line-height: 1.4; color: var(--text-secondary); }
+.module-arrow { display: flex; flex: none; color: var(--text-secondary); }
 
 .landing-footer {
     padding: 24px 16px;
@@ -659,6 +662,14 @@ optgroup {
     gap: 12px;
 }
 
+.edit-title::before {
+    content: '';
+    width: 4px;
+    height: 20px;
+    background: var(--gradient-accent);
+    border-radius: 2px;
+}
+
 .edit-title .count {
     color: var(--text-tertiary);
     font-weight: 500;
@@ -693,6 +704,22 @@ optgroup {
     transition: all 0.2s ease;
 }
 
+.worker-card::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 4px;
+    background: var(--accent);
+    opacity: 0.5;
+    transition: opacity 0.2s ease;
+}
+
+.worker-card.has-status::before {
+    background: var(--gradient-accent);
+}
+
 .worker-card:hover {
     border-color: var(--accent);
 }
@@ -701,6 +728,11 @@ optgroup {
 .worker-card.marked {
     border-color: var(--success);
     background: var(--success-light);
+}
+
+.worker-card.marked::before {
+    background: var(--success);
+    opacity: 1;
 }
 
 /* Green tick indicator - bottom right */
@@ -1601,6 +1633,16 @@ tr:hover td {
     overflow: hidden;
 }
 
+.summary-card::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 4px;
+    height: 100%;
+    background: var(--gradient-accent);
+}
+
 .summary-label {
     font-size: 0.75rem;
     font-weight: 600;
@@ -1884,6 +1926,11 @@ tr.total-row td {
     color: var(--text-secondary);
 }
 
+.dss-present { background: var(--success-bg); color: var(--success-text); }
+.dss-absent { background: var(--danger-bg); color: var(--danger-text); }
+.dss-ot { background: var(--warning-bg); color: var(--warning-text); }
+.dss-days { background: var(--accent-light); color: var(--accent-text); }
+
 
 /* Day view — present workers grouped by project (rows reuse .marked-row) */
 .day-project-group { margin-bottom: 22px; }
@@ -1955,6 +2002,7 @@ tr.total-row td {
 .period-worker-card {
     background: var(--bg-primary);
     border: 1px solid var(--border-light);
+    border-left: 4px solid var(--accent);
     border-radius: var(--radius-md);
     padding: 14px 16px;
     cursor: pointer;
@@ -1990,9 +2038,10 @@ tr.total-row td {
     padding: 3px 10px;
     border-radius: 999px;
     white-space: nowrap;
-    background: var(--bg-tertiary);
-    color: var(--text-primary);
 }
+
+.pwc-pill.present { background: var(--success-bg); color: var(--success-text); }
+.pwc-pill.ot { background: var(--warning-bg); color: var(--warning-text); }
 
 .pwc-meta {
     font-size: 0.8125rem;
@@ -2061,6 +2110,28 @@ tr.total-row td {
     overflow: hidden;
 }
 
+.summary-stat-card::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 4px;
+    height: 100%;
+    background: var(--gradient-accent);
+}
+
+.summary-stat-card.stat-success::before {
+    background: var(--gradient-success);
+}
+
+.summary-stat-card.stat-accent::before {
+    background: var(--gradient-accent);
+}
+
+.summary-stat-card.stat-info::before {
+    background: var(--gradient-warm);
+}
+
 .summary-stat-label {
     font-size: 0.75rem;
     font-weight: 600;
@@ -2082,6 +2153,14 @@ tr.total-row td {
     display: flex;
     align-items: center;
     gap: 8px;
+}
+
+.summary-section-title::before {
+    content: '';
+    width: 4px;
+    height: 16px;
+    background: var(--gradient-accent);
+    border-radius: 2px;
 }
 
 .project-breakdown {
@@ -2117,6 +2196,14 @@ tr.total-row td {
 
 .pb-stat strong {
     color: var(--text-primary);
+}
+
+.pb-stat.stat-present strong {
+    color: var(--success-text);
+}
+
+.pb-stat.stat-ot strong {
+    color: var(--accent-text);
 }
 
 .daily-breakdown-table-wrap,
@@ -2444,11 +2531,11 @@ tr.total-row td {
 
 .edit-input {
     width: 100%;
-    height: 38px;
+    height: 40px;
     padding: 0 10px;
     border: 1px solid var(--border-medium);
     border-radius: var(--radius-sm);
-    font-size: 0.875rem;
+    font-size: 1rem;
     font-family: inherit;
     color: var(--text-primary);
     background: var(--bg-primary);
@@ -2468,6 +2555,15 @@ tr.total-row td {
 
 .edit-input[type="number"] {
     width: 100px;
+}
+
+/* Desktop table: tight sides leave room for the longest names in full. */
+@media (min-width: 1200px) {
+    .edit-table th,
+    .edit-table td { padding-left: 8px; padding-right: 8px; }
+    .edit-table th:first-child,
+    .edit-table td:first-child { padding-left: 16px; }
+    .edit-table td.edit-name-cell { min-width: 236px; }
 }
 
 select.edit-input {
@@ -2647,10 +2743,10 @@ select.edit-input {
     align-items: center;
     gap: 4px;
     padding: 6px 14px;
-    border: 1px solid var(--danger);
+    border: none;
     border-radius: var(--radius-sm);
-    background: var(--bg-primary);
-    color: var(--danger-text);
+    background: var(--danger);
+    color: white;
     font-size: 0.8125rem;
     font-weight: 600;
     cursor: pointer;
@@ -2659,13 +2755,11 @@ select.edit-input {
 }
 
 .edit-delete-btn:hover {
-    background: var(--danger-light);
+    background: var(--danger-text);
 }
 
 .edit-delete-btn:disabled {
-    border-color: var(--text-tertiary);
     background: var(--text-tertiary);
-    color: white;
     cursor: not-allowed;
 }
 
@@ -2975,7 +3069,7 @@ select.edit-input {
 .combo-option {
     padding: 9px 12px;
     border-radius: var(--radius-sm);
-    font-size: 0.9375rem;
+    font-size: 1.0625rem;
     color: var(--text-primary);
     cursor: pointer;
     white-space: normal;
@@ -3086,7 +3180,7 @@ select.edit-input {
 
 .cs-caret {
     flex-shrink: 0;
-    font-size: 0.7rem;
+    font-size: 0.9rem;
     color: var(--text-tertiary);
     transition: transform 0.18s ease;
 }
@@ -3236,6 +3330,7 @@ select.edit-input {
     padding: 14px 18px;
     background: var(--bg-primary);
     border: 1px solid var(--border-light);
+    border-left: 4px solid var(--accent);
     border-radius: var(--radius-md);
 }
 
@@ -3770,18 +3865,11 @@ select.edit-input {
    ════════════════════════════════════════════════════════════════ */
 
 /* ============================================================
-   COMPACT DROPDOWNS
-   Ported from the aggregator's HIG menu spec (VISMA - AGGREGATOR
-   static/hig.css §3) so the two apps' pickers feel like one product:
-
-       control     36px high, 0.8125rem, 1px border, 8px radius
-       container   12px radius, 4px inner padding
-       row         28px min-height, 8px radius, inset inside that padding
-       touch       rows and controls grow to 44px on coarse pointers
-
-   The touch rule matters here: `.select-input` and `.cs-*` are shared
-   with the attendance Mark screen, which is thumb-driven on the shop
-   floor. Compact on a desktop pointer, 44px targets on a phone.
+   DROPDOWNS & FILTER FIELDS
+   Big enough to read at arm's length in daylight (the owner asked
+   for this in December 2026; don't shrink them back):
+       control   44px high, 16px text
+       row       40px high, 17px text; 48px high on touch screens
    ============================================================ */
 
 /* -- Trigger / native control -------------------------------------------- */
@@ -3791,22 +3879,18 @@ select.edit-input {
 .summary-filters .filter-group .text-input,
 .summary-filters .filter-group .select-input,
 .summary-filters .filter-group .cs-trigger.select-input {
-    height: 36px;
-    padding: 0 10px;
+    height: 44px;
+    padding: 0 12px;
     border-width: 1px;
     border-radius: var(--radius-sm);
-    font-size: 0.8125rem;
+    font-size: 1rem;
 }
 
 /* The Reset button shares the filter row, so it tracks the same height —
    otherwise the row reads as two different control sizes. */
 .filter-action .btn {
-    height: 36px;
-    font-size: 0.8125rem;
-}
-
-.cs-trigger.select-input .cs-caret {
-    font-size: 0.6rem;
+    height: 44px;
+    font-size: 0.9375rem;
 }
 
 /* Focus ring tightens with the smaller control. */
@@ -3822,16 +3906,17 @@ select.edit-input {
 }
 
 .cs-list {
-    max-height: 250px;
+    max-height: 320px;
 }
 
 .cs-option {
     display: flex;
     align-items: center;
-    min-height: 28px;
-    padding: 4px 8px;
+    min-height: 40px;
+    padding: 6px 12px;
     border-radius: var(--radius-sm);
-    font-size: 0.8125rem;
+    font-size: 1.0625rem;
+    line-height: 1.35;
 }
 
 .cs-option.cs-selected::after {
@@ -3840,8 +3925,8 @@ select.edit-input {
 }
 
 .cs-empty {
-    padding: 4px 8px;
-    font-size: 0.75rem;
+    padding: 8px 12px;
+    font-size: 1rem;
 }
 
 .cs-search-wrap {
@@ -3849,30 +3934,16 @@ select.edit-input {
 }
 
 .cs-search {
-    height: 28px;
-    padding: 0 8px;
+    height: 40px;
+    padding: 0 12px;
     border-width: 1px;
-    font-size: 0.8125rem;
+    font-size: 1rem;
 }
 
-/* -- Touch: HIG keeps a 44px target when there is no fine pointer --------- */
+/* -- Touch: more room per choice for a thumb ------------------------------ */
 @media (pointer: coarse) {
-    .select-input,
-    .cs-trigger.select-input,
-    .summary-filters .filter-group .date-input,
-    .summary-filters .filter-group .text-input,
-    .summary-filters .filter-group .select-input,
-    .summary-filters .filter-group .cs-trigger.select-input,
-    .filter-action .btn {
-        height: 44px;
-    }
-
     .cs-option {
-        min-height: 44px;
-    }
-
-    .cs-search {
-        height: 40px;
+        min-height: 48px;
     }
 }
 
@@ -4049,7 +4120,7 @@ select.edit-input {
         display: none;
         grid-column: 1 / -1;
         order: 2;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
+        grid-template-columns: minmax(0, 1fr);
         gap: 10px;
         padding-top: 12px;
         border-top: 1px solid var(--border-light);
@@ -4176,7 +4247,7 @@ select.edit-input {
     }
 
     .summary-stat-card {
-        padding: 10px 8px;
+        padding: 10px 8px 10px 12px;
         border-radius: var(--radius-md);
     }
 

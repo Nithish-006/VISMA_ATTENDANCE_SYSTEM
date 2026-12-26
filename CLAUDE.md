@@ -113,9 +113,10 @@ python import_data.py --summary
 
 ## Styling
 
-Plain and minimal: near-white page, white boxes, one thin line around each.
-No glass, blur, gradients, coloured grounds or side stripes (the owner had them
-removed in December 2026; VISMA - AGGREGATOR still has the glass look).
+Flat and simple, in colour: warm ivory page, white boxes with one thin line,
+coral / green / amber accents. No glass, blur, gradients or coloured grounds
+(the owner had the glass removed in December 2026 but wants the colours kept:
+tinted home rows, side stripes, coloured counts and job tags).
 
 - **Colour lives in the `:root` of `static/css/style.css`.** The palette is
   measured for ordinary LCDs: `--border-light` / `--border-medium` clear 3:1
@@ -128,6 +129,7 @@ removed in December 2026; VISMA - AGGREGATOR still has the glass look).
 - **Shadows** are only for what floats over the page: `--shadow-lg` (menus,
   PagarBook's bottom bar), `--shadow-xl` (dialogs). Hover changes a border or
   fill, never the position.
+- **Dropdowns** use 16-17px text on every page (owner's choice). Don't shrink them.
 - When a stylesheet changes, bump its `?v=` in `templates/base.html`.
 
 ## API Endpoints
