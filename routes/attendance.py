@@ -100,6 +100,8 @@ def get_day_roster(date_str):
     absent   - untagged workers PagarBook already marked absent that day.
     previous - this supervisor's crew on their last tagged day, to start the
                day from. Only sent while they have tagged nobody yet.
+    last_work - {worker_id: work} each worker last did, whoever tagged them, so
+               ticking a name fills in their work.
 
     A row with no project is NOT tagged: the Muster Roll upload creates one for
     every punch, and those workers still need a project.
@@ -151,7 +153,22 @@ def get_day_roster(date_str):
         'others': others,
         'absent': absent,
         'previous': previous,
+        'last_work': _last_work(roster_date),
     })
+
+
+# A worker's last work is only a useful first guess while it is recent.
+LAST_WORK_DAYS = 60
+
+
+def _last_work(before):
+    rows = (db.session.query(Attendance.worker_id, Attendance.work)
+            .filter(Attendance.date < before,
+                    Attendance.date >= before - timedelta(days=LAST_WORK_DAYS),
+                    Attendance.status == 'P',
+                    Attendance.work.isnot(None), Attendance.work != '')
+            .order_by(Attendance.date))
+    return {worker_id: work for worker_id, work in rows}  # the latest day wins
 
 
 # How far back to look for a supervisor's last crew: past a Sunday or a few

@@ -178,6 +178,8 @@
     }
 
     function enhance(select) {
+        // data-native keeps the phone's own picker (repeated rows).
+        if (select.hasAttribute('data-native')) return;
         if (select.dataset[ENHANCED] || select.classList.contains('cs-skip')) return;
         select.dataset[ENHANCED] = '1';
 

@@ -4,47 +4,12 @@
 
 {% block content %}
 <style>
-    /* Project tagging card (supervisors): project + work on one row, the
-       worker checklist full width below, Add last. */
-    .mark-entry-card.tag-mode {
-        grid-template-columns: 1.4fr 1fr;
-    }
-    .mark-entry-card.tag-mode .entry-workers,
-    .mark-entry-card.tag-mode .entry-action { grid-column: 1 / -1; }
-    .mark-entry-card.tag-mode .entry-action .btn { width: 100%; height: 48px; font-size: 1rem; }
+    /* Tagging: pick the project, tick names, check each one's work, Save. */
+    .mark-entry-card.tag-mode { display: block; }
+    .tag-mode .entry-field + .entry-field { margin-top: 18px; }
     .sign-out { font-family: inherit; cursor: pointer; }
-    .tag-hint { font-weight: 500; text-transform: none; letter-spacing: 0; color: var(--text-tertiary); margin-left: 6px; }
-    .worker-checklist {
-        display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
-        gap: 8px;
-    }
-    .worker-check {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        padding: 10px 12px;
-        min-height: 48px;
-        border: 1px solid var(--border-light);
-        border-radius: var(--radius-sm);
-        background: var(--bg-primary);
-        cursor: pointer;
-        user-select: none;
-    }
-    .worker-check input { width: 20px; height: 20px; accent-color: var(--accent-fill); flex: none; }
-    .worker-check.checked { border-color: var(--accent); background: var(--accent-light); }
-    .worker-check .wc-name { font-weight: 600; font-size: 0.9rem; color: var(--text-primary); line-height: 1.2; }
-    .worker-check .wc-role { display: block; font-size: 0.72rem; color: var(--text-tertiary); text-transform: uppercase; letter-spacing: 0.03em; }
-    .worker-check .wc-note { display: block; margin-top: 2px; font-size: 0.75rem; color: var(--warning-text); }
-    .worker-check:has(input:disabled:not(:checked)) { cursor: default; background: var(--bg-tertiary); }
-    .worker-checklist .empty-state { grid-column: 1 / -1; }
-    .mark-entry-card.tag-mode .entry-action { display: flex; gap: 8px; }
+    .tag-title { margin: 0; font-size: 1.05rem; font-weight: 700; color: var(--text-primary); text-align: center; }
     .crew-note {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        flex-wrap: wrap;
-        gap: 10px;
         margin-bottom: 14px;
         padding: 12px 14px;
         border: 1px solid var(--warning);
@@ -54,17 +19,57 @@
         font-weight: 600;
         font-size: 0.9rem;
     }
-    .crew-note-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-    .marked-row.editing { border-color: var(--accent); }
-    .status-pill.unsaved { color: var(--warning-text); background: var(--warning-light); text-transform: none; letter-spacing: 0; }
-    .status-pill.wait { color: var(--text-secondary); background: var(--bg-tertiary); }
-    .status-pill.wait, .status-pill.P, .status-pill.A { text-transform: none; letter-spacing: 0; }
-    @media (max-width: 768px) {
-        .mark-entry-card.tag-mode { grid-template-columns: 1fr; }
-        .worker-checklist { grid-template-columns: 1fr 1fr; }
+    .tag-native {
+        width: 100%;
+        min-width: 0;
+        height: 44px;
+        padding: 0 10px;
+        border: 1px solid var(--border-light);
+        border-radius: var(--radius-sm);
+        background: var(--bg-primary);
+        color: var(--text-primary);
+        font: inherit;
+        font-size: 1rem;
     }
-    @media (max-width: 380px) {
-        .worker-checklist { grid-template-columns: 1fr; }
+    .tag-native:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-glow); }
+    #moveAllBtn { width: 100%; min-height: 44px; height: auto; margin-top: 8px; padding: 8px 12px; white-space: normal; }
+    #sameWork { margin-bottom: 8px; }
+    .worker-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 8px; align-items: start; }
+    .worker-row { border: 1px solid var(--border-light); border-radius: var(--radius-sm); background: var(--bg-primary); }
+    .worker-row.on { border-color: var(--accent); background: var(--accent-light); }
+    .worker-row.off { background: var(--bg-tertiary); }
+    .wr-head { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 8px 12px; cursor: pointer; user-select: none; }
+    .worker-row.off .wr-head { cursor: default; }
+    .wr-head input { width: 22px; height: 22px; accent-color: var(--accent-fill); flex: none; }
+    .wr-who { flex: 1; min-width: 0; }
+    .wr-name { display: block; font-weight: 600; font-size: 0.95rem; line-height: 1.25; color: var(--text-primary); overflow-wrap: anywhere; }
+    .wr-role { font-size: 0.75rem; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.03em; }
+    .wr-note { display: block; font-size: 0.8rem; color: var(--warning-text); }
+    .wr-tag { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 8px; align-items: center; padding: 0 12px 12px; }
+    .wr-tag label { font-size: 0.8rem; font-weight: 600; color: var(--text-secondary); }
+    .worker-row.needs-work .wr-work { border: 2px solid var(--danger); }
+    .status-pill.unsaved { color: var(--warning-text); background: var(--warning-light); }
+    .status-pill { flex: none; text-transform: none; letter-spacing: 0; }
+    /* Fixed, and outside the sliding panels: their transform would trap it. */
+    .save-bar {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        z-index: 40;
+        padding: 10px 14px calc(10px + env(safe-area-inset-bottom, 0px));
+        border-top: 1px solid var(--border-light);
+        background: var(--bg-primary);
+        box-shadow: var(--shadow-lg);
+    }
+    .save-bar .message { min-height: 0; margin: 0 auto 10px; padding: 10px 14px; max-width: 900px; text-align: left; }
+    .save-bar-row { display: flex; align-items: center; gap: 12px; max-width: 900px; margin: 0 auto; }
+    .save-bar-row span { flex: 1; font-size: 0.9rem; font-weight: 600; color: var(--text-primary); }
+    .save-bar-row .btn { min-width: 130px; height: 48px; font-size: 1rem; }
+    #markComponent { padding-bottom: 130px; }
+    #markComponent.saving { pointer-events: none; opacity: 0.6; }
+    @media (max-width: 768px) {
+        .worker-list { grid-template-columns: minmax(0, 1fr); }
     }
 
     /* Share Attendance modal — preview of the WhatsApp message + actions */
@@ -324,12 +329,16 @@
                 {% endif %}
             </div>
 
-            <!-- Center: Tab Switcher (fixed position) -->
+            <!-- Supervisors only tag; the summary is the office's. -->
             <div class="header-center">
+                {% if is_supervisor %}
+                <h1 class="tag-title">Tag workers</h1>
+                {% else %}
                 <div class="tab-switcher">
-                    <button id="tabMark" class="tab-btn active" onclick="showPanel('mark')"><span class="tab-label-full">Tag Projects</span><span class="tab-label-short">Tag</span></button>
+                    <button id="tabMark" class="tab-btn active" onclick="showPanel('mark')"><span class="tab-label-full">Tag Workers</span><span class="tab-label-short">Tag</span></button>
                     <button id="tabSummary" class="tab-btn" onclick="showPanel('summary')"><span class="tab-label-full">Summary</span><span class="tab-label-short">Summary</span></button>
                 </div>
+                {% endif %}
             </div>
 
             <!-- Right: Controls -->
@@ -351,8 +360,6 @@
         </div>
     </header>
 
-    <div id="message" class="message" style="display: none;"></div>
-
     <!-- Sliding Panels Container -->
     <div class="panels-wrapper">
         <div id="panelsContainer" class="panels-container">
@@ -362,9 +369,9 @@
                     <!-- Supervisor gate -->
                     <div class="supervisor-bar">
                         <div class="sup-select-group">
-                            <label for="supervisorSelect">SUPERVISOR:</label>
-                            <select id="supervisorSelect" class="select-input">
-                                <option value="">-- Select supervisor --</option>
+                            <label for="supervisorSelect">{{ 'YOUR NAME:' if is_supervisor else 'SUPERVISOR:' }}</label>
+                            <select id="supervisorSelect" class="select-input"{% if is_supervisor %} data-remember{% endif %}>
+                                <option value="">-- Select --</option>
                             </select>
                         </div>
                         <div class="mark-date-display">
@@ -379,22 +386,16 @@
 
                     <!-- Marking component (revealed once a supervisor is chosen) -->
                     <div id="markComponent" class="mark-component" style="display: none;">
-                        <!-- Shown while the list below is a draft of the last crew. -->
-                        <div id="crewNote" class="crew-note" style="display: none;">
-                            <span id="crewNoteText"></span>
-                            <span class="crew-note-actions">
-                                <button id="crewCheckBtn" class="btn btn-primary" type="button">Check and save</button>
-                                <button id="crewMovedBtn" class="btn btn-secondary" type="button">Different project today</button>
-                            </span>
-                        </div>
-                        <!-- Supervisors only say WHERE each worker is. Present/absent
-                             and OT come from the PagarBook face punch (uploaded by
-                             the office), so there is no P/A or OT here. Project and
-                             work stay selected after Add, so a whole gang going to
-                             one site is: pick project, tick names, Add. -->
+                        <!-- Shown while the ticks below are a draft of the last crew. -->
+                        <div id="crewNote" class="crew-note" style="display: none;"></div>
+                        <!-- Supervisors only say WHERE each worker is and what they
+                             are doing. Present/absent and OT come from the PagarBook
+                             face punch (uploaded by the office). The project picked
+                             here goes to everyone ticked after it; each ticked row
+                             then has its own project and work to correct. -->
                         <div class="mark-entry-card tag-mode">
                             <div class="entry-field entry-project">
-                                <label>1 · Project</label>
+                                <label for="projectSearch">1 · Pick the project</label>
                                 <!-- Searchable combobox: type to filter, click to pick.
                                      Selection only; the hidden input holds the canonical
                                      "{id} - {stem_name}" value. No free text is stored. -->
@@ -405,47 +406,19 @@
                                     <input type="hidden" id="entryProject" value="">
                                     <div id="projectComboList" class="combo-list" style="display: none;"></div>
                                 </div>
-                            </div>
-                            <div class="entry-field entry-work">
-                                <label>2 · Work</label>
-                                <select id="entryWork" class="select-input">
-                                    <option value="">-- Select work --</option>
-                                    <option value="Fitup">Fitup</option>
-                                    <option value="Welding">Welding</option>
-                                    <option value="Saw Welding">Saw Welding</option>
-                                    <option value="Grinding">Grinding</option>
-                                    <option value="Buffing">Buffing</option>
-                                    <option value="Plasma Cutting">Plasma Cutting</option>
-                                    <option value="CNC Plate Cutting">CNC Plate Cutting</option>
-                                    <option value="Drilling">Drilling</option>
-                                    <option value="Erection">Erection</option>
-                                    <option value="Rafting">Rafting</option>
-                                    <option value="Painting">Painting</option>
-                                    <option value="Loading">Loading</option>
-                                    <option value="Unloading">Unloading</option>
-                                </select>
+                                <button id="moveAllBtn" class="btn btn-secondary" type="button" style="display: none;"></button>
                             </div>
                             <div class="entry-field entry-workers">
-                                <label>3 · Workers <span class="tag-hint">tick everyone on this project</span></label>
-                                <div id="entryWorkers" class="worker-checklist" role="group" aria-label="Workers"></div>
+                                <label>2 · Tick your workers and check their work</label>
+                                <select id="sameWork" class="tag-native" data-native aria-label="Same work for everyone ticked" style="display: none;"></select>
+                                <div id="workerList" class="worker-list" role="group" aria-label="Workers"></div>
                             </div>
-                            <div class="entry-field entry-action">
-                                <button id="addEntryBtn" class="btn btn-primary" type="button">Add</button>
-                                <button id="cancelEditBtn" class="btn btn-secondary" type="button" style="display: none;">Cancel</button>
-                            </div>
-                        </div>
-
-                        <div class="marked-list-header">
-                            <h3>Tagged Workers <span id="markedCount" class="count">(0)</span></h3>
-                            <button id="finishBtn" class="btn btn-primary" type="button">Save</button>
-                        </div>
-                        <div id="markedList" class="marked-list">
-                            <div class="empty-state">No workers tagged yet. Pick a project, tick the workers and click Add.</div>
                         </div>
                     </div>
                 </main>
             </div>
 
+            {% if not is_supervisor %}
             <!-- Panel 2: Summary -->
             <div id="panelSummary" class="panel">
                 <main class="main-content">
@@ -509,11 +482,21 @@
                     </section>
                 </main>
             </div>
+            {% endif %}
 
         </div>
     </div>
 </div>
 
+<div id="saveBar" class="save-bar" style="display: none;">
+    <div id="message" class="message" role="status" style="display: none;"></div>
+    <div class="save-bar-row">
+        <span id="saveCount"></span>
+        <button id="finishBtn" class="btn btn-primary" type="button">Save</button>
+    </div>
+</div>
+
+{% if not is_supervisor %}
 <!-- Add Supervisor Modal -->
 <div id="supervisorModal" class="modal" style="display: none;">
     <div class="modal-content modal-small">
@@ -533,6 +516,8 @@
     </div>
 </div>
 
+{% endif %}
+
 <!-- Share Attendance Modal (shown after Finish, to post the day's roster to WhatsApp) -->
 <div id="shareModal" class="modal" style="display: none;">
     <div class="modal-content modal-small">
@@ -551,6 +536,7 @@
     </div>
 </div>
 
+{% if not is_supervisor %}
 <!-- Labour History Modal -->
 <div id="historyModal" class="modal" style="display: none;">
     <div class="modal-content">
@@ -563,10 +549,12 @@
         </div>
     </div>
 </div>
+{% endif %}
 {% endblock %}
 
 {% block scripts %}
-<script src="{{ url_for('static', filename='js/attendance.js') }}?v=20261226b"></script>
+<script src="{{ url_for('static', filename='js/attendance.js') }}?v=20261227a"></script>
+{% if not is_supervisor %}
 <script>
 // Panel switching
 let currentPanel = 'mark';
@@ -589,10 +577,12 @@ function showPanel(panel) {
         container.style.transform = 'translateX(0)';
         tabMark.classList.add('active');
         markControls.style.display = 'flex';
+        updateSaveBar();
     } else if (panel === 'summary') {
         container.style.transform = 'translateX(-50%)';
         tabSummary.classList.add('active');
         markControls.style.display = 'none';
+        document.getElementById('saveBar').style.display = 'none';
 
         if (!window.summaryLoaded) {
             window.attendanceLoaded = false;
@@ -1124,10 +1114,6 @@ function showRoleWorkers(role) {
         </div>`;
 }
 
-function escapeHtml(str) {
-    const div = document.createElement('div');
-    div.textContent = str;
-    return div.innerHTML;
-}
 </script>
+{% endif %}
 {% endblock %}
