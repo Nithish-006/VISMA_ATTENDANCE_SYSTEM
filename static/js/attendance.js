@@ -1,14 +1,14 @@
-// Tag Projects page — supervisor-driven flow
+// Tagging page - supervisor-driven flow
 //
 // Since 2026-12 workers face-punch in PagarBook, and present/absent + OT come
 // only from the office's daily Muster Roll upload (/pagarbook). A supervisor
-// here only says WHERE each worker is:
-//   pick supervisor -> pick project + work -> tick workers -> Add -> Save.
-// Project and work stay selected after Add, so tagging a whole gang is quick.
+// here only says WHERE each worker is and what they are doing, in one list:
+//   pick project -> tick names -> check the work under each name -> Save.
+// Ticking a name gives them the picked project and the work they did last; both
+// can be changed on their own row. Unticking a saved worker untags them on Save.
 // Only workers on PagarBook face punch (with a Staff ID) are listed; new ones
-// arrive from the office's upload, never from here. Each tagged row shows the
-// punch once an upload has covered that day.
-// A day with nothing tagged yet opens with the supervisor's last crew filled in
+// arrive from the office's upload, never from here.
+// A day with nothing tagged yet opens with the supervisor's last crew ticked
 // as a draft: nothing is stored until Save.
 // Tagging targets today, with a one-day buffer (Today/Yesterday); the backend
 // rejects older dates.
@@ -23,11 +23,23 @@ let projectRegistryStale = false;     // true when serving a cached (not live) l
 let comboActiveIndex = -1;            // highlighted option in the open list
 let othersTagged = new Map();         // worker_id -> {project, supervisor}: tagged that day by someone else
 let absentIds = new Set();            // untagged workers PagarBook already marked absent that day
+let lastWork = {};                    // worker_id -> the work they did last, to fill in on tick
 let previousCrew = null;              // {date, workers}: the last crew, while `entries` is a draft of it
-let editingId = null;                 // worker whose tag is open in the form (it stays in the list)
-let initialPersistedIds = new Set();  // workers this supervisor already had saved for the selected day
-let entries = [];                     // working list: {worker_id, name, role, work, project, pb_state, punch_in, saved, take_over}
+let savedRows = new Map();            // worker_id -> entry as stored for this supervisor and day
+let entries = [];                     // ticked workers: {worker_id, name, role, work, project, pb_state, punch_in, saved, take_over}
+let rows = [];                        // everyone listed, in a fixed order: {worker_id, name, role}
+let rosterLoaded = false;             // false after a failed load: nothing may be saved
+let changed = false;                  // the supervisor changed something since the last load
+let offerMove = false;                // a project was just picked: offer to move the ticked workers to it
 let markDateStr = '';                 // the day being marked (today or yesterday)
+
+// The only work names stored (reports group by them).
+const WORKS = ['Fitup', 'Welding', 'Saw Welding', 'Grinding', 'Buffing', 'Plasma Cutting',
+    'CNC Plate Cutting', 'Drilling', 'Erection', 'Rafting', 'Painting', 'Loading', 'Unloading'];
+// First guess for someone never tagged before; other designations do many jobs.
+const USUAL_WORK = { WELDER: 'Welding', FITTER: 'Fitup' };
+
+const LEAVE_WARNING = "Your changes aren't saved. Leave without saving?";
 
 document.addEventListener('DOMContentLoaded', async function () {
     markDateStr = isoForDaysAgo(0);
@@ -40,28 +52,43 @@ document.addEventListener('DOMContentLoaded', async function () {
     await Promise.all([loadSupervisors(), loadWorkers(), loadProjects()]);
 
     document.getElementById('supervisorSelect').addEventListener('change', onSupervisorChange);
-    // Office only: supervisors don't get this button.
+    // Office only: supervisors don't get this button or its dialog.
     document.getElementById('addSupervisorBtn')?.addEventListener('click', openSupervisorModal);
-    document.getElementById('supervisorForm').addEventListener('submit', addSupervisor);
-    document.getElementById('addEntryBtn').addEventListener('click', addEntry);
-    document.getElementById('cancelEditBtn').addEventListener('click', stopEditing);
-    document.getElementById('crewMovedBtn').addEventListener('click', crewMoved);
-    document.getElementById('crewCheckBtn').addEventListener('click', () => {
-        document.querySelector('.marked-list-header').scrollIntoView({ behavior: 'smooth', block: 'center' });
-    });
-    document.getElementById('finishBtn').addEventListener('click', finishAttendance);
-    initProjectCombo();
-
-    // Tick / untick a worker card (event delegation: the list is re-rendered).
-    document.getElementById('entryWorkers').addEventListener('change', (e) => {
-        const box = e.target.closest('input[type=checkbox]');
-        if (box) box.closest('.worker-check').classList.toggle('checked', box.checked);
-    });
-
-    document.getElementById('supervisorModal').addEventListener('click', function (e) {
+    document.getElementById('supervisorForm')?.addEventListener('submit', addSupervisor);
+    document.getElementById('supervisorModal')?.addEventListener('click', function (e) {
         if (e.target === this) closeSupervisorModal();
     });
+    document.getElementById('finishBtn').addEventListener('click', finishAttendance);
+    document.getElementById('moveAllBtn').addEventListener('click', moveAll);
+    initProjectCombo();
+
+    const sameWork = document.getElementById('sameWork');
+    sameWork.innerHTML = optionsHtml(WORKS, '', 'Same work for everyone ticked…');
+    sameWork.addEventListener('change', () => setSameWork(sameWork));
+
+    // One listener for the whole list: rows are re-rendered as they change.
+    document.getElementById('workerList').addEventListener('change', (e) => {
+        const id = parseInt(e.target.closest('.worker-row').dataset.id);
+        if (e.target.matches('input[type=checkbox]')) toggleWorker(id, e.target.checked);
+        else if (e.target.matches('.wr-work')) updateEntry(id, { work: e.target.value });
+        else if (e.target.matches('.wr-project')) updateEntry(id, { project: e.target.value });
+    });
+    window.addEventListener('beforeunload', (e) => { if (changed) e.preventDefault(); });
+
+    // A supervisor's phone is their own: open on their name next time.
+    const remembered = rememberedSupervisor();
+    if (remembered) {
+        const sel = document.getElementById('supervisorSelect');
+        sel.value = remembered;
+        sel.dispatchEvent(new Event('change', { bubbles: true }));
+    }
 });
+
+function rememberedSupervisor() {
+    if (!document.getElementById('supervisorSelect').hasAttribute('data-remember')) return null;
+    const id = parseInt(localStorage.getItem('tagSupervisor'));
+    return supervisors.some(s => s.id === id) ? id : null;
+}
 
 // Today's IST calendar date as a Date anchored at local midnight, regardless of
 // the browser's actual timezone. Attendance is always reckoned in IST (the
@@ -97,6 +124,7 @@ function updateMarkDateLabel(offset) {
 }
 
 async function onMarkDayChange(btn) {
+    if (btn.classList.contains('active') || (changed && !confirm(LEAVE_WARNING))) return;
     document.querySelectorAll('#markDayToggle .day-btn').forEach(b => b.classList.remove('active'));
     btn.classList.add('active');
 
@@ -106,8 +134,8 @@ async function onMarkDayChange(btn) {
 
     // Re-sync the roster/entries for the newly selected day.
     if (selectedSupervisorId) {
+        hideMessage();
         await loadRoster();
-        resetEntryForm();
     }
 }
 
@@ -164,7 +192,7 @@ async function loadProjects() {
 function populateSupervisorSelect() {
     const sel = document.getElementById('supervisorSelect');
     const current = selectedSupervisorId;
-    sel.innerHTML = '<option value="">-- Select supervisor --</option>' +
+    sel.innerHTML = '<option value="">-- Select --</option>' +
         supervisors.map(s => `<option value="${s.id}">${escapeHtml(s.name)}</option>`).join('');
     if (current && supervisors.some(s => s.id === current)) {
         sel.value = current;
@@ -177,18 +205,25 @@ function populateSupervisorSelect() {
 
 async function onSupervisorChange() {
     const sel = document.getElementById('supervisorSelect');
-    selectedSupervisorId = sel.value ? parseInt(sel.value) : null;
-    const component = document.getElementById('markComponent');
-
-    if (!selectedSupervisorId) {
-        component.style.display = 'none';
-        entries = [];
+    const picked = sel.value ? parseInt(sel.value) : null;
+    if (picked === selectedSupervisorId) return;
+    if (changed && !confirm(LEAVE_WARNING)) {
+        sel.value = selectedSupervisorId || '';
+        sel.dispatchEvent(new Event('change', { bubbles: true }));  // repaints the themed control
         return;
     }
-
-    component.style.display = 'block';
+    selectedSupervisorId = picked;
+    hideMessage();
+    document.getElementById('markComponent').style.display = picked ? 'block' : 'none';
+    if (!picked) {
+        entries = [];
+        savedRows = new Map();
+        changed = false;
+        updateSaveBar();
+        return;
+    }
+    if (sel.hasAttribute('data-remember')) localStorage.setItem('tagSupervisor', picked);
     await loadRoster();
-    resetEntryForm();
 }
 
 async function loadRoster() {
@@ -205,31 +240,35 @@ async function loadRoster() {
     if (day !== markDateStr || supervisorId !== selectedSupervisorId) return;
 
     // Never keep the previous day's list on screen: Save would store it here.
-    entries = [];
+    rosterLoaded = !!data;
+    changed = false;
+    offerMove = false;
     previousCrew = null;
-    editingId = null;
     othersTagged = new Map(((data && data.others) || []).map(o => [o.worker_id, o]));
     absentIds = new Set((data && data.absent) || []);
-    if (data) {
-        entries = data.marked_by_supervisor.map(r => ({
-            worker_id: r.worker_id,
-            name: r.name,
-            role: r.role || '',
-            work: r.work || '',
-            project: r.project || '',
-            pb_state: r.pb_state || null,
-            punch_in: r.punch_in || null,
-            saved: true
-        }));
-    }
-    initialPersistedIds = new Set(entries.map(e => e.worker_id));
+    lastWork = (data && data.last_work) || {};
+    entries = ((data && data.marked_by_supervisor) || []).map(r => ({
+        worker_id: r.worker_id,
+        name: r.name,
+        role: r.role || '',
+        work: r.work || '',
+        project: r.project || '',
+        pb_state: r.pb_state || null,
+        punch_in: r.punch_in || null,
+        saved: true
+    }));
+    savedRows = new Map(entries.map(e => [e.worker_id, { ...e }]));
     if (data && data.previous) fillPreviousCrew(data.previous);
-    document.getElementById('finishBtn').disabled = !data;
 
-    updateEditMode();
-    populateWorkerSelect();
+    // Everyone on one site: that is the project for the next tick too.
+    const projects = new Set(entries.map(e => e.project));
+    const common = projects.size === 1 ? [...projects][0] : '';
+    setProjectValue(projectValues.has(common) ? common : '');
+    closeProjectList(true);
+
+    buildRows();
     updateProjectComboState();
-    renderEntries();
+    renderAll();
     if (!data) showMessage('Could not load this day. Check the connection and pick the day again.', 'error');
 }
 
@@ -244,66 +283,191 @@ function fillPreviousCrew(previous) {
     entries = crew.map(w => ({ ...w, pb_state: null, punch_in: null, saved: false }));
 }
 
-// Same people, new site: empty the draft and leave the crew ticked, so only
-// the project has to be picked.
-function crewMoved() {
-    const ids = new Set(entries.filter(e => !e.saved).map(e => e.worker_id));
-    const works = new Set(entries.filter(e => !e.saved).map(e => e.work || ''));
-    entries = entries.filter(e => e.saved);
-    previousCrew = null;
-    stopEditing();
-    renderEntries();
-    document.querySelectorAll('#entryWorkers input[type=checkbox]').forEach(box => {
-        if (ids.has(parseInt(box.value))) tickWorker(box);
-    });
-    if (works.size === 1) setWorkValue([...works][0]);
-    showMessage('Pick the new project, then press Add.', 'success');
-    document.querySelector('.mark-entry-card').scrollIntoView({ behavior: 'smooth', block: 'center' });
+// ============================================
+// WORKER LIST
+// ============================================
+
+// Fixed while the day is open, so a row never jumps when it is ticked: this
+// supervisor's crew, then everyone free, then workers with someone else, then
+// workers PagarBook marked absent (shown, but not tickable).
+function buildRows() {
+    if (!rosterLoaded) { rows = []; return; }
+    const mine = entries.map(({ worker_id, name, role }) => ({ worker_id, name, role }));
+    const ids = new Set(mine.map(r => r.worker_id));
+    const rank = r => othersTagged.has(r.worker_id) ? 1 : absentIds.has(r.worker_id) ? 2 : 0;
+    const rest = allWorkers.filter(w => w.pagarbook_staff_id && !ids.has(w.worker_id))
+        .map(w => ({ worker_id: w.worker_id, name: w.name, role: w.designation || '' }))
+        .sort((a, b) => rank(a) - rank(b));
+    rows = mine.concat(rest);
 }
 
-function tickWorker(box) {
-    box.checked = true;
-    box.closest('.worker-check').classList.add('checked');
+const entryFor = id => entries.find(e => e.worker_id === id);
+
+function renderAll() {
+    document.getElementById('workerList').innerHTML = rows.length
+        ? rows.map(rowHtml).join('')
+        : '<div class="empty-state">No workers to show.</div>';
+    updateAround();
 }
 
-// The tickable worker list: everyone on PagarBook face punch who isn't in this
-// list yet. Workers someone else tagged come last, with who and where, and can
-// be taken over; workers PagarBook marked absent are shown but not tickable.
-// While a tag is being edited, only that worker is listed. The designation
-// under each name is the worker's fixed role, copied into the entry on Add.
-function populateWorkerSelect() {
-    const box = document.getElementById('entryWorkers');
-    if (editingId !== null) {
-        const e = entries.find(x => x.worker_id === editingId);
-        box.innerHTML = workerCard(e.worker_id, e.name, e.role, '', 'checked disabled');
-        return;
-    }
-    const mine = new Set(entries.map(e => e.worker_id));
-    const available = allWorkers.filter(w => w.pagarbook_staff_id && !mine.has(w.worker_id));
-    if (!available.length) {
-        box.innerHTML = '<div class="empty-state">Everyone on face punch is already in your list for this day.</div>';
-        return;
-    }
-    const rank = w => othersTagged.has(w.worker_id) ? 1 : absentIds.has(w.worker_id) ? 2 : 0;
-    box.innerHTML = available.slice().sort((a, b) => rank(a) - rank(b)).map(w => {
-        const other = othersTagged.get(w.worker_id);
-        const absent = !other && absentIds.has(w.worker_id);
-        return workerCard(w.worker_id, w.name, w.designation || '',
-            other ? `With ${other.supervisor} · ${other.project}` : absent ? 'No punch this day' : '',
-            absent ? 'disabled' : '');
-    }).join('');
+function renderRow(id) {
+    const old = document.querySelector(`.worker-row[data-id="${id}"]`);
+    if (old) old.outerHTML = rowHtml(rows.find(r => r.worker_id === id));
+    updateAround();
 }
 
-function workerCard(id, name, designation, note, attrs) {
-    const cls = (attrs.includes('checked') ? ' checked' : '') + (note ? ' taken' : '');
+function rowHtml(r) {
+    const e = entryFor(r.worker_id);
+    const other = othersTagged.get(r.worker_id);
+    const absent = !e && !other && absentIds.has(r.worker_id);
+    const note = e ? '' : other ? `With ${other.supervisor} · ${other.project}`
+        : absent ? 'No punch this day'
+        : savedRows.has(r.worker_id) ? 'Will be removed when you save' : '';
+    const id = r.worker_id;
     return `
-        <label class="worker-check${cls}">
-            <input type="checkbox" value="${id}" data-name="${escapeAttr(name)}"
-                   data-designation="${escapeAttr(designation)}" ${attrs}>
-            <span><span class="wc-name">${escapeHtml(name)}</span>
-                  <span class="wc-role">${escapeHtml(designation)}</span>
-                  ${note ? `<span class="wc-note">${escapeHtml(note)}</span>` : ''}</span>
-        </label>`;
+        <div class="worker-row${e ? ' on' : ''}${absent ? ' off' : ''}" data-id="${id}">
+            <label class="wr-head">
+                <input type="checkbox"${e ? ' checked' : ''}${absent ? ' disabled' : ''}>
+                <span class="wr-who">
+                    <span class="wr-name">${escapeHtml(r.name)}</span>
+                    <span class="wr-role">${escapeHtml(r.role)}</span>
+                    ${note ? `<span class="wr-note">${escapeHtml(note)}</span>` : ''}
+                </span>
+                ${e ? statusPill(e) : ''}
+            </label>
+            ${e ? `<div class="wr-tag">
+                <label for="work${id}">Work</label>
+                <select id="work${id}" class="tag-native wr-work" data-native>${optionsHtml(WORKS, e.work, '-- Choose work --')}</select>
+                <label for="project${id}">Project</label>
+                <select id="project${id}" class="tag-native wr-project" data-native>${optionsHtml(projectsList.map(p => p.value), e.project, '-- Choose project --')}</select>
+            </div>` : ''}
+        </div>`;
+}
+
+// A stored value that is no longer on the list stays visible and selected.
+function optionsHtml(values, selected, placeholder) {
+    const all = selected && !values.includes(selected) ? [selected, ...values] : values;
+    return `<option value="">${escapeHtml(placeholder)}</option>` + all.map(v =>
+        `<option value="${escapeAttr(v)}"${v === selected ? ' selected' : ''}>${escapeHtml(v)}</option>`).join('');
+}
+
+// What is known about a ticked worker: saved or not, then the PagarBook punch
+// once the office's upload has covered the day.
+function statusPill(e) {
+    if (!e.saved) return '<span class="status-pill unsaved">Not saved</span>';
+    if (!e.pb_state) return '<span class="status-pill P">Saved</span>';
+    if (/^[\d.]+P$/i.test(e.pb_state) || (e.punch_in && e.pb_state !== 'A')) {
+        return `<span class="status-pill P">Punched${e.punch_in ? ' ' + escapeHtml(e.punch_in) : ''}</span>`;
+    }
+    return '<span class="status-pill A">No punch</span>';
+}
+
+// Compared with what is stored, so undoing a change shows as saved again.
+function isSaved(e) {
+    const s = savedRows.get(e.worker_id);
+    return !!s && s.project === e.project && s.work === e.work;
+}
+
+function toggleWorker(id, on) {
+    hideMessage();
+    if (!on) {
+        entries = entries.filter(e => e.worker_id !== id);
+    } else {
+        const project = document.getElementById('entryProject').value;
+        const row = rows.find(r => r.worker_id === id);
+        const other = othersTagged.get(id);
+        // A typed-but-not-picked project is not a project: force a pick from the list.
+        if (!project) {
+            document.getElementById('projectCombo').classList.add('is-invalid');
+            showMessage('Pick the project first, then tick the workers.', 'error');
+            document.querySelector('.entry-project').scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+        // Moving someone out of another supervisor's list is a choice, not a slip.
+        if (!project || (other && !confirmTakeOver([{ name: row.name, ...other }]))) {
+            renderRow(id);
+            return;
+        }
+        const stored = savedRows.get(id);
+        const e = {
+            pb_state: null,
+            punch_in: null,
+            ...stored,
+            worker_id: id,
+            name: row.name,
+            // Role is the worker's fixed designation, not a per-day choice.
+            role: row.role,
+            project,
+            work: (stored && stored.work) || lastWork[id] || USUAL_WORK[row.role.toUpperCase()] || '',
+            take_over: !!other
+        };
+        e.saved = isSaved(e);
+        entries.push(e);
+    }
+    changed = true;
+    renderRow(id);
+}
+
+function updateEntry(id, change) {
+    const e = entryFor(id);
+    if (!e) return;
+    Object.assign(e, change);
+    e.saved = isSaved(e);
+    changed = true;
+    hideMessage();
+    renderRow(id);
+}
+
+function updateEveryone(change) {
+    entries.forEach(e => { Object.assign(e, change); e.saved = isSaved(e); });
+    changed = true;
+    hideMessage();
+    renderAll();
+}
+
+function setSameWork(sel) {
+    if (sel.value) updateEveryone({ work: sel.value });
+    sel.value = '';
+}
+
+// The whole crew went to a new site: one press instead of a change per row.
+function moveAll() {
+    offerMove = false;
+    updateEveryone({ project: document.getElementById('entryProject').value });
+}
+
+function confirmTakeOver(list) {
+    return confirm('Already tagged by someone else:\n' +
+        list.map(t => `${t.name} - ${t.supervisor}, ${t.project}`).join('\n') +
+        '\n\nMove them to your list?');
+}
+
+// Everything on the page that depends on who is ticked.
+function updateAround() {
+    const note = document.getElementById('crewNote');
+    note.style.display = previousCrew && entries.some(e => !e.saved) ? 'block' : 'none';
+    if (previousCrew) {
+        note.textContent = `Your crew from ${formatDMY(previousCrew.date)} is already ticked. ` +
+            "Untick anyone who isn't with you, check the project and work, then Save.";
+    }
+
+    const project = document.getElementById('entryProject').value;
+    const elsewhere = entries.filter(e => e.project !== project).length;
+    const move = document.getElementById('moveAllBtn');
+    move.style.display = offerMove && project && elsewhere ? '' : 'none';
+    move.textContent = `Move all ${entries.length} ticked workers to this project`;
+
+    document.getElementById('sameWork').style.display = entries.length > 1 ? '' : 'none';
+    updateSaveBar();
+}
+
+function updateSaveBar() {
+    const ticked = new Set(entries.map(e => e.worker_id));
+    const waiting = entries.filter(e => !e.saved).length + [...savedRows.keys()].filter(id => !ticked.has(id)).length;
+    document.getElementById('saveBar').style.display = selectedSupervisorId ? '' : 'none';
+    document.getElementById('saveCount').textContent =
+        `${entries.length} ticked` +
+        (waiting ? ` · ${waiting} not saved` : entries.length ? ' · all saved' : '');
+    document.getElementById('finishBtn').disabled = !rosterLoaded;
 }
 
 // ============================================
@@ -428,6 +592,9 @@ function selectProject(value) {
     setProjectValue(value);
     document.getElementById('projectSearch').value = value;
     closeProjectList(false);
+    hideMessage();
+    offerMove = true;
+    updateAround();
 }
 
 // Single source of truth for the committed value (the hidden input).
@@ -473,201 +640,11 @@ function escapeAttr(str) {
     return String(str).replace(/&/g, '&amp;').replace(/"/g, '&quot;');
 }
 
-// ============================================
-// ENTRY LIST
-// ============================================
-
-function addEntry() {
-    const work = document.getElementById('entryWork').value;
-    const project = document.getElementById('entryProject').value;
-    const ticked = Array.from(document.querySelectorAll('#entryWorkers input[type=checkbox]:checked'));
-
-    // A typed-but-not-picked project is not a project: force a pick from the list.
-    if (!project) {
-        document.getElementById('projectCombo').classList.add('is-invalid');
-        showMessage('Please pick the project from the list.', 'error');
-        return;
-    }
-    if (!work) { showMessage('Please choose the work done.', 'error'); return; }
-
-    if (editingId !== null) {
-        const e = entries.find(x => x.worker_id === editingId);
-        if (e.project !== project || e.work !== work) Object.assign(e, { project, work, saved: false });
-        hideMessage();
-        stopEditing();
-        renderEntries();
-        return;
-    }
-    if (!ticked.length) { showMessage('Tick at least one worker.', 'error'); return; }
-
-    // Moving someone out of another supervisor's list is a choice, not a slip.
-    const taking = ticked.map(box => ({ name: box.dataset.name, ...othersTagged.get(parseInt(box.value)) }))
-        .filter(t => t.supervisor);
-    if (taking.length && !confirmTakeOver(taking)) return;
-
-    ticked.forEach(box => entries.push({
-        worker_id: parseInt(box.value),
-        name: box.dataset.name,
-        // Role is the worker's fixed designation, not a per-day choice.
-        role: box.dataset.designation || '',
-        work: work,
-        project: project,
-        pb_state: null,
-        punch_in: null,
-        saved: false,
-        take_over: othersTagged.has(parseInt(box.value))
-    }));
-
-    hideMessage();
-    // Project and work stay selected: the next gang often goes to the same site.
-    populateWorkerSelect();
-    renderEntries();
+function escapeHtml(str) {
+    const div = document.createElement('div');
+    div.textContent = str;
+    return div.innerHTML;
 }
-
-function confirmTakeOver(list) {
-    return confirm('Already tagged by someone else:\n' +
-        list.map(t => `${t.name} - ${t.supervisor}, ${t.project}`).join('\n') +
-        '\n\nMove them to your list?');
-}
-
-function removeEntry(index) {
-    const [gone] = entries.splice(index, 1);
-    if (gone && gone.worker_id === editingId) stopEditing(); else populateWorkerSelect();
-    renderEntries();
-}
-
-// Open a tag in the form. The row stays in the list, so leaving the edit
-// unfinished keeps the tag as it was.
-function editEntry(index) {
-    const e = entries[index];
-    editingId = e.worker_id;
-    hideMessage();
-    updateEditMode();
-    populateWorkerSelect();
-    renderEntries();
-
-    setWorkValue(e.work || '');
-    // Preselect only if the stored value still exists in the registry; a
-    // legacy/unmatched value is cleared so the user re-picks a canonical one.
-    const known = projectValues.has(e.project) ? e.project : '';
-    setProjectValue(known);
-    document.getElementById('projectSearch').value = known;
-
-    document.querySelector('.mark-entry-card').scrollIntoView({ behavior: 'smooth', block: 'center' });
-}
-
-function stopEditing() {
-    editingId = null;
-    updateEditMode();
-    populateWorkerSelect();
-    renderEntries();
-}
-
-function updateEditMode() {
-    const editing = editingId !== null;
-    document.getElementById('addEntryBtn').textContent = editing ? 'Update' : 'Add';
-    document.getElementById('cancelEditBtn').style.display = editing ? '' : 'none';
-}
-
-function resetEntryForm() {
-    setWorkValue('');
-    setProjectValue('');
-    document.getElementById('projectSearch').value = '';
-    closeProjectList(false);
-    populateWorkerSelect();
-}
-
-// The work <select> is upgraded by custom-select.js; dispatch change so the
-// themed control repaints too.
-function setWorkValue(v) {
-    const sel = document.getElementById('entryWork');
-    sel.value = v;
-    sel.dispatchEvent(new Event('change', { bubbles: true }));
-}
-
-// What PagarBook said about this worker-day. Before the office's upload has
-// covered the day there is nothing yet - the tag alone pays nobody.
-function punchPill(e) {
-    if (!e.saved) return '<span class="status-pill unsaved">Not saved yet</span>';
-    if (!e.pb_state) return '<span class="status-pill wait">Waiting for PagarBook</span>';
-    if (/^[\d.]+P$/i.test(e.pb_state) || (e.punch_in && e.pb_state !== 'A')) {
-        return `<span class="status-pill P">Punched in${e.punch_in ? ' ' + escapeHtml(e.punch_in) : ''}</span>`;
-    }
-    return '<span class="status-pill A">No punch</span>';
-}
-
-function renderEntries() {
-    const list = document.getElementById('markedList');
-    const count = document.getElementById('markedCount');
-    count.textContent = `(${entries.length})`;
-
-    const crewNote = document.getElementById('crewNote');
-    const draft = previousCrew && entries.some(e => !e.saved);
-    crewNote.style.display = draft ? 'flex' : 'none';
-    if (draft) {
-        document.getElementById('crewNoteText').textContent =
-            `Your crew from ${formatDMY(previousCrew.date)} is filled in: ${entries.filter(e => !e.saved).map(e => e.name).join(', ')}. ` +
-            "Remove anyone who isn't with you, then Save.";
-    }
-
-    if (entries.length === 0) {
-        list.innerHTML = '<div class="empty-state">No workers tagged yet. Pick a project, tick the workers and click Add.</div>';
-        return;
-    }
-
-    // Work is editable straight from the list; project goes through Edit.
-    // The pill shows the PagarBook punch once an upload has covered the day.
-    list.innerHTML = entries.map((e, i) => `
-        <div class="marked-row${e.worker_id === editingId ? ' editing' : ''}">
-            <div class="mr-main">
-                <span class="mr-name">${escapeHtml(e.name)}</span>
-                <span class="mr-role">${escapeHtml(e.role || '—')}</span>
-            </div>
-            <div class="mr-inline">
-                <label class="mr-inline-field">
-                    <span class="mr-inline-label">Work</span>
-                    <select class="mr-work-input" onchange="updateEntryWork(${i}, this.value)">
-                        ${workOptionsHtml(e.work)}
-                    </select>
-                </label>
-            </div>
-            <div class="mr-meta">
-                <span class="mr-project" title="Project">${e.project ? escapeHtml(e.project) : 'No project'}</span>
-                <span class="mr-pill">${punchPill(e)}</span>
-            </div>
-            <div class="mr-actions">
-                <button class="mr-edit" type="button" onclick="editEntry(${i})">Edit</button>
-                <button class="mr-remove" type="button" onclick="removeEntry(${i})" title="Remove">&times;</button>
-            </div>
-        </div>
-    `).join('');
-}
-
-// Build <option>s for the inline Work picker, mirroring the entry-form select
-// (single source of truth) so the choices never drift apart.
-function workOptionsHtml(selected) {
-    const src = document.getElementById('entryWork');
-    let html = '<option value="">-- Work --</option>';
-    if (src) {
-        Array.from(src.options).forEach(o => {
-            if (!o.value) return;  // skip the form's placeholder
-            const sel = o.value === selected ? ' selected' : '';
-            html += `<option value="${escapeAttr(o.value)}"${sel}>${escapeHtml(o.value)}</option>`;
-        });
-    }
-    return html;
-}
-
-// Inline edits write straight back into `entries`; no re-render (which would
-// drop focus / collapse open selects). The committed list is what Finish saves.
-function updateEntryWork(index, value) {
-    if (!entries[index]) return;
-    entries[index].work = value;
-    entries[index].saved = false;
-    const pill = document.querySelectorAll('#markedList .mr-pill')[index];
-    if (pill) pill.innerHTML = punchPill(entries[index]);
-}
-
 
 // ============================================
 // SHARE TO WHATSAPP
@@ -774,12 +751,23 @@ document.getElementById('shareModal')?.addEventListener('click', function (e) {
 
 async function finishAttendance() {
     if (!selectedSupervisorId) { showMessage('Select a supervisor first.', 'error'); return; }
-    if (editingId !== null) { showMessage('Press Update or Cancel on the worker you are editing first.', 'error'); return; }
+    if (!entries.length && !savedRows.size) { showMessage('Tick at least one worker first.', 'error'); return; }
+
+    // Every row needs its own work and project before anything is stored.
+    const incomplete = entries.filter(e => !e.work || !e.project);
+    if (incomplete.length) {
+        incomplete.forEach(e => document.querySelector(`.worker-row[data-id="${e.worker_id}"]`).classList.add('needs-work'));
+        showMessage(`Choose the work and project for ${incomplete.map(e => e.name).join(', ')}.`, 'error');
+        document.querySelector('.worker-row.needs-work').scrollIntoView({ behavior: 'smooth', block: 'center' });
+        return;
+    }
 
     const btn = document.getElementById('finishBtn');
     const original = btn.textContent;
     btn.disabled = true;
     btn.textContent = 'Saving...';
+    const component = document.getElementById('markComponent');
+    component.classList.add('saving');  // no edits that this save would miss
     hideMessage();
 
     try {
@@ -810,20 +798,19 @@ async function finishAttendance() {
             } else {
                 // They stay with the other supervisor, and are not ours to untag.
                 entries = entries.filter(e => !clash.has(e.worker_id));
-                clash.forEach(id => initialPersistedIds.delete(id));
-                renderEntries();
+                clash.forEach(id => savedRows.delete(id));
+                renderAll();
             }
         }
 
         // Then untag whoever this supervisor removed from the list. 404/409:
         // already gone, or someone else's by now - nothing left to do.
         const currentIds = new Set(entries.map(e => e.worker_id));
-        for (const wid of [...initialPersistedIds].filter(id => !currentIds.has(id))) {
+        for (const wid of [...savedRows.keys()].filter(id => !currentIds.has(id))) {
             const res = await fetch(`/api/attendance/${wid}/${markDateStr}?supervisor_id=${selectedSupervisorId}`, { method: 'DELETE' });
             if (!res.ok && res.status !== 404 && res.status !== 409) throw new Error('Could not remove a worker. Press Save again.');
         }
 
-        showMessage(`Saved: ${entries.length} worker(s) tagged.`, 'success');
         window.summaryLoaded = false;
 
         // Snapshot the saved roster before loadRoster() reassigns `entries`, so
@@ -834,7 +821,8 @@ async function finishAttendance() {
         // Re-sync persisted state for this supervisor. If they cleared the
         // day, don't offer the old crew straight back.
         await loadRoster();
-        if (!savedEntries.length && previousCrew) { entries = []; previousCrew = null; populateWorkerSelect(); renderEntries(); }
+        if (!savedEntries.length && previousCrew) { entries = []; previousCrew = null; renderAll(); }
+        if (rosterLoaded) showMessage(`Saved: ${savedEntries.length} worker${savedEntries.length === 1 ? '' : 's'} tagged.`, 'success');
 
         // Offer to post the day's attendance to WhatsApp (copy / share as text).
         if (savedEntries.length > 0) openShareModal(savedEntries);
@@ -842,7 +830,8 @@ async function finishAttendance() {
         showMessage(e.message || 'Failed to save.', 'error');
         console.error(e);
     } finally {
-        btn.disabled = false;
+        component.classList.remove('saving');
+        btn.disabled = !rosterLoaded;
         btn.textContent = original;
     }
 }

@@ -12,10 +12,15 @@ Workers face-punch in **PagarBook** (PagarBook Lens). It is the only record of
 who came and for how long - supervisors had been marking people who weren't
 there. The app now splits the job:
 
-- **Supervisors** (`/attendance`, "Tag Projects") only say *where* each worker
-  is: project + work, tick workers, Save. `POST /api/attendance` ignores any
-  `status`/`ot_hours` sent; a new tag is provisionally `P` with `pb_state` NULL.
-  Only workers with `Worker.pagarbook_staff_id` can be tagged.
+- **Supervisors** (`/attendance`, "Tag workers") only say *where* each worker
+  is and what they are doing, in one list: pick the project, tick names, check
+  the Work under each name, Save. Ticking fills in the worker's last work
+  (`last_work` in the day roster, 60 days back); each ticked row has its own
+  Work and Project. The page is all a supervisor gets: Summary and worker
+  history are office-only, in the template and in `SUPERVISOR_ALLOWED`.
+  `POST /api/attendance` ignores any `status`/`ot_hours` sent; a new tag is
+  provisionally `P` with `pb_state` NULL. Only workers with
+  `Worker.pagarbook_staff_id` can be tagged.
   - An untouched day opens with the supervisor's last crew (up to 7 days back)
     as an unsaved draft; nothing is stored until Save.
   - A row without a project is *not tagged* (the upload creates one per punch).

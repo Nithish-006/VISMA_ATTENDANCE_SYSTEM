@@ -24,12 +24,12 @@ OFFICE, SUPERVISOR = 'office', 'supervisor'
 PUBLIC = {'static', 'auth.login', 'auth.logout', 'health_check',
           'salary.get_project_salary'}
 
-# What the supervisors' tagging screen uses. Everything else is office-only.
+# What the supervisors' tagging screen uses, and nothing more: they tag, the
+# office reads the results. Everything else is office-only.
 SUPERVISOR_ALLOWED = {
     'index', 'attendance_page',
     'attendance.get_supervisors', 'attendance.get_labours',
-    'attendance.get_labour_history', 'attendance.get_day_roster',
-    'attendance.get_projects_registry', 'attendance.get_attendance_summary',
+    'attendance.get_day_roster', 'attendance.get_projects_registry',
     'attendance.mark_attendance', 'attendance.delete_attendance',
 }
 
