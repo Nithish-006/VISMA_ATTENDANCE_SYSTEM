@@ -53,7 +53,8 @@ there. The app now splits the job:
 - `routes/auth.py` checks every request. Two shared passwords, one per role:
   `OFFICE_PASSWORD` (everything) and `SUPERVISOR_PASSWORD` (the tagging page).
   Both, and a random `SECRET_KEY` (32+ characters), come from the environment
-  only - the repository is public. Missing or weak: nobody can sign in.
+  only - the repository is public. Any missing: nobody can sign in. There is
+  no minimum password length (owner's choice).
 - **Office-only is the default.** A route supervisors need must be added to
   `SUPERVISOR_ALLOWED`; `PUBLIC` is only for sign-in, static files, the health
   check and the finance feed (which checks its own `X-API-Key`).
