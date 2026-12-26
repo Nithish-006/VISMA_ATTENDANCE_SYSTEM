@@ -64,7 +64,7 @@ class Config:
     SECRET_KEY = os.environ.get('SECRET_KEY', 'dev-secret-key')
 
     # Sign-in (routes/auth.py). Set only in the environment, never in the code:
-    # the repository is public. Unset or weak means nobody can sign in.
+    # the repository is public. Unset means nobody can sign in.
     OFFICE_PASSWORD = os.environ.get('OFFICE_PASSWORD')
     SUPERVISOR_PASSWORD = os.environ.get('SUPERVISOR_PASSWORD')
     SESSION_COOKIE_SAMESITE = 'Lax'

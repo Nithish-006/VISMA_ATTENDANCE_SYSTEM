@@ -5,8 +5,9 @@ below is office-only, so a new route is locked until someone opens it up.
 
 The passwords and the signing key come only from environment variables
 (OFFICE_PASSWORD, SUPERVISOR_PASSWORD, SECRET_KEY) - the repository is public.
-While any of them is missing or weak nobody can sign in: the app stays shut
-rather than running open.
+While any of them is missing nobody can sign in: the app stays shut rather than
+running open. Password length is the owner's choice; only SECRET_KEY has a
+minimum, since guessing it would allow forged sign-ins.
 """
 import hashlib
 import hmac
@@ -39,7 +40,6 @@ PAY_FIELDS = {'base_salary_per_day', 'monthly_salaried', 'salary',
 # How long a sign-in lasts.
 SESSION_SECONDS = {OFFICE: 7 * 86400, SUPERVISOR: 30 * 86400}
 
-MIN_PASSWORD = 10
 # The defaults in config.py and .env.example are public knowledge.
 KNOWN_SECRETS = {'dev-secret-key', 'change-me'}
 
@@ -65,8 +65,8 @@ def setup_problems():
     if secret in KNOWN_SECRETS or len(secret) < 32:
         problems.append('SECRET_KEY must be a random value of at least 32 characters.')
     for role, name in ((OFFICE, 'OFFICE_PASSWORD'), (SUPERVISOR, 'SUPERVISOR_PASSWORD')):
-        if len(_password(role)) < MIN_PASSWORD:
-            problems.append(f'{name} must be at least {MIN_PASSWORD} characters.')
+        if not _password(role):
+            problems.append(f'{name} is not set.')
     if not problems and _password(OFFICE) == _password(SUPERVISOR):
         problems.append('OFFICE_PASSWORD and SUPERVISOR_PASSWORD must be different.')
     return problems
