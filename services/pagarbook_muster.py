@@ -19,6 +19,10 @@ The sheet is one block of rows per staff member:
 Columns are found by their header text, not position, because PagarBook lets
 the downloader add or remove columns.
 
+When staff are grouped, PagarBook writes ONE SHEET PER TEAM ("RAJEEB TEAM",
+"VISMA TEAM", ...), each with its own header. Every sheet is read; reading only
+the first silently dropped the other teams.
+
 OT rule (decided 2026-12-18): OT is the time worked outside the 9:00-18:00
 shift - before 9:00 plus after 18:00 - on EVERY day, Sundays included, rounded
 DOWN to the half hour. We compute it from the punches rather than copying
@@ -64,6 +68,10 @@ class Muster:
     days: list = field(default_factory=list)       # [DayRecord]
     dates: list = field(default_factory=list)      # every day column in the sheet
     staff: list = field(default_factory=list)      # [(staff_id, name, type)]
+    sheets: list = field(default_factory=list)     # titles of the sheets read
+    unread_sheets: list = field(default_factory=list)  # sheets that aren't a muster
+    staff_sheet: dict = field(default_factory=dict)  # staff_id -> sheet title
+    staff_dates: dict = field(default_factory=dict)  # staff_id -> its day columns
     date_from: date | None = None
     date_to: date | None = None
 
@@ -124,12 +132,30 @@ def parse_muster(file_bytes, today):
         wb = openpyxl.load_workbook(io.BytesIO(file_bytes), data_only=True, read_only=True)
     except Exception:
         raise MusterError('Could not open the file. Upload the Excel (.xlsx) Muster Roll, not the PDF.')
-    ws = wb.worksheets[0]
-    rows = [list(r) for r in ws.iter_rows(values_only=True)]
-    if not rows:
-        raise MusterError('The file is empty.')
+    out = Muster()
+    for ws in wb.worksheets:
+        rows = [list(r) for r in ws.iter_rows(values_only=True)]
+        if not any(c is not None and str(c).strip() for r in rows for c in r):
+            continue  # blank sheet
+        try:
+            h = _find_header(rows)
+        except MusterError:
+            # Not a team sheet. Reported to the office, never dropped silently.
+            out.unread_sheets.append(ws.title.strip())
+            continue
+        _parse_sheet(ws.title.strip(), rows, h, today, out)
+    if not out.sheets:
+        _find_header([])  # raises the "not a Muster Roll" message
 
-    h = _find_header(rows)
+    out.dates = sorted(set(out.dates))
+    if out.days:
+        out.date_from = min(r.date for r in out.days)
+        out.date_to = max(r.date for r in out.days)
+    return out
+
+
+def _parse_sheet(title, rows, h, today, out):
+    """Read one team's sheet (header on row `h`) into `out`."""
     header = [str(c).strip() if c is not None else '' for c in rows[h]]
     low = [c.lower() for c in header]
 
@@ -156,7 +182,9 @@ def parse_muster(file_bytes, today):
     if not day_cols:
         raise MusterError('No day columns (like "T 01-12") were found in the sheet.')
 
-    out = Muster(dates=sorted(day_cols.values()))
+    out.sheets.append(title)
+    out.dates.extend(day_cols.values())
+    names = {sid: name for sid, name, _ in out.staff if sid}
     blocks = []  # (staff_id, name, type, {label: row})
     cur = None
     for row in rows[h + 1:]:
@@ -177,7 +205,16 @@ def parse_muster(file_bytes, today):
             cur[3][str(label).strip().upper()] = row
 
     for sid, name, stype, lab in blocks:
+        if sid and sid in names:
+            # The ID is what ties punches to a person, so it can't be shared.
+            raise MusterError(
+                f'Staff ID {sid} appears twice in the file ({names[sid]} and {name}). '
+                'Give each person their own Staff ID in PagarBook, then download again.')
+        names[sid] = name
         out.staff.append((sid, name, stype))
+        if sid:
+            out.staff_sheet[sid] = title
+            out.staff_dates[sid] = set(day_cols.values())
         st_row = lab.get('ATTENDANCE STATE')
         if st_row is None:
             continue
@@ -219,8 +256,3 @@ def parse_muster(file_bytes, today):
                 staff_id=sid, staff_name=name, staff_type=stype, date=d, state=state,
                 status=status, punch_in=pin, punch_out=pout, worked_minutes=wh,
                 ot_hours=ot_hours, note=note))
-
-    if out.days:
-        out.date_from = min(r.date for r in out.days)
-        out.date_to = max(r.date for r in out.days)
-    return out

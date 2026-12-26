@@ -15,14 +15,16 @@ Upload is two steps - /preview (reads the file, changes nothing) and /apply
 """
 import json
 import os
+import re
 from collections import Counter
 from datetime import datetime, date, timedelta
+from difflib import SequenceMatcher
 
 from flask import Blueprint, request, jsonify
 from sqlalchemy import or_
 
-from models import db, Attendance, Worker, PagarbookUpload
-from routes.attendance import ist_now, _recalculate_monthly_salaries
+from models import db, Attendance, Supervisor, Worker, PagarbookUpload, TEAMS
+from routes.attendance import ist_now, create_worker, _recalculate_monthly_salaries
 from services.pagarbook_muster import parse_muster, MusterError, DayRecord
 from services.projects_registry import get_projects, ProjectsRegistryError
 
@@ -48,6 +50,50 @@ def _read_upload():
     return f.filename, data
 
 
+def _same_person_score(a, b):
+    """How likely two spellings are one person, 0-1 (KUNDHAN GOWTHAM / KUNDAN
+    GOUTAM). First names are compared on their own too, because our list often
+    has only the first name."""
+    a, b = (re.sub(r'[^A-Z ]', '', n.upper()).split() for n in (a, b))
+    if not a or not b:
+        return 0.0
+    whole = SequenceMatcher(None, ''.join(a), ''.join(b)).ratio()
+    first = SequenceMatcher(None, a[0], b[0]).ratio()
+    return max(whole, first)
+
+
+def _new_workers(muster, unknown, unlinked, first, today):
+    """Daily staff in the file that no worker here is linked to.
+
+    Each comes with the workers they might already be: adding someone who is
+    already on our list under another spelling splits their pay in two.
+    """
+    present = Counter(r.staff_id for r in muster.days
+                      if r.status == 'P' and first <= r.date < today)
+    teams = {t.upper(): t for t in TEAMS}
+    out = []
+    for sid, name in unknown:
+        scored = sorted(((_same_person_score(name, w.name), w) for w in unlinked),
+                        key=lambda x: (-x[0], x[1].name))
+        sheet = re.sub(r'\s*TEAM$', '', muster.staff_sheet.get(sid, '').upper())
+        out.append({
+            'staff_id': sid,
+            'name': name,
+            'present_days': present[sid],
+            'team': teams.get(sheet, ''),
+            'matches': [{
+                'worker_id': w.id,
+                'name': w.name,
+                'designation': w.designation or '',
+                'team': w.team or '',
+                'rate': float(w.base_salary_per_day or 0),
+                'monthly_salaried': bool(w.monthly_salaried),
+                'active': bool(w.active),
+            } for score, w in scored if score >= 0.8][:5],
+        })
+    return out
+
+
 def _plan(muster):
     """Match the muster to workers and decide every write. Pure: no DB writes."""
     today = ist_now().date()
@@ -55,14 +101,22 @@ def _plan(muster):
     by_staff = {w.pagarbook_staff_id: w for w in
                 Worker.query.filter(Worker.pagarbook_staff_id.isnot(None)).all()}
 
-    skipped_monthly, unknown_staff = [], []
+    skipped_monthly, unknown, no_staff_id = [], [], []
     for sid, name, stype in muster.staff:
         if sid in by_staff:
             continue
         if 'monthly' in (stype or '').lower():
             skipped_monthly.append(f'{sid} {name}')
+        elif not sid:
+            no_staff_id.append(name)
         else:
-            unknown_staff.append(f'{sid} {name}')
+            unknown.append((sid, name))
+
+    # Linked workers the file says nothing about: their days stay as they are,
+    # so the office must know the upload did not cover them.
+    in_sheet = {sid for sid, _, _ in muster.staff}
+    missing = sorted(f'{sid} {w.name}' for sid, w in by_staff.items()
+                     if w.active and sid not in in_sheet)
 
     # Today is never applied: people are still at work, so a missing punch-out
     # (or a late punch-in) would show as a wrong OT or a false "no punch".
@@ -81,19 +135,22 @@ def _plan(muster):
     # A tag on a day the sheet covers but where PagarBook has no record at all
     # ('-': not punched, not even marked absent) must not stay "present" on the
     # supervisor's word alone - that is exactly the hole biometrics closes.
-    in_sheet = {sid for sid, _, _ in muster.staff}
     have = {(r.staff_id, r.date) for r in muster.days}
-    covered = [d for d in muster.dates if first <= d < today]
     for sid, w in by_staff.items():
         if sid not in in_sheet:
             continue
-        for d in covered:
+        for d in sorted(muster.staff_dates[sid]):
+            if not first <= d < today:
+                continue
             cur = existing.get((w.id, d))
             if (sid, d) not in have and cur is not None and cur.status == 'P':
                 days.append(DayRecord(
                     staff_id=sid, staff_name=w.name, staff_type='', date=d, state='-',
                     status='A', punch_in=None, punch_out=None, worked_minutes=None,
                     ot_hours=0.0, note='Tagged, but PagarBook has no record for this day - set absent'))
+
+    unlinked = (Worker.query.filter(Worker.pagarbook_staff_id.is_(None))
+                .order_by(Worker.name).all() if unknown else [])
 
     ops, warnings, changes = [], [], []
     counts = Counter()
@@ -135,7 +192,16 @@ def _plan(muster):
         'status_changes': sorted(changes, key=lambda c: (c['date'], c['name'])),
         'warnings': sorted(warnings, key=lambda c: (c['date'], c['name'])),
         'skipped_monthly_staff': skipped_monthly,
-        'unknown_staff': unknown_staff,
+        'new_workers': _new_workers(muster, unknown, unlinked, first, today),
+        'unlinked_workers': [{
+            'worker_id': w.id, 'name': w.name,
+            'designation': w.designation or '', 'team': w.team or '',
+        } for w in unlinked if w.active],
+        'no_staff_id': no_staff_id,
+        'missing_workers': missing,
+        'staff_in_file': len(muster.staff),
+        'sheets': muster.sheets,
+        'unread_sheets': muster.unread_sheets,
         'ignored_before': first.isoformat(),
     }
     for k in ('date_from', 'date_to'):
@@ -186,12 +252,74 @@ def apply_upload():
             days_written=len(ops),
             days_changed=summary['days_changed'],
             summary=json.dumps({k: v for k, v in summary.items()
-                                if k not in ('status_changes', 'warnings')}),
+                                if k not in ('status_changes', 'warnings', 'unlinked_workers')}),
         ))
     db.session.commit()
     _recalculate_monthly_salaries(affected)
     summary['applied'] = True
     return jsonify(summary)
+
+
+@pagarbook_bp.route('/api/pagarbook/workers', methods=['POST'])
+def add_workers():
+    """Bring the upload's new people into our app (decided 2026-12-26: this is
+    how face-punch workers are added; PagarBook is where they are created).
+
+    Each item is either linked to a worker we already have (`worker_id`: only
+    the Staff ID is set, their pay and team stay as they are) or created with
+    the designation, team and day rate the office filled in. All or nothing, so
+    a mistake on one row never leaves the list half added.
+    """
+    items = (request.get_json() or {}).get('workers') or []
+    if not items:
+        return jsonify({'error': 'Nothing to add.'}), 400
+
+    errors, seen_ids, seen_workers, added, linked = {}, set(), set(), [], []
+    for it in items:
+        sid = str(it.get('staff_id') or '').strip()
+        name = str(it.get('name') or '').strip()
+        if not sid or not name:
+            return jsonify({'error': 'A Staff ID or name is missing. Check the file again.'}), 400
+        if len(sid) > 20 or len(name) > 100:
+            errors[sid] = 'The Staff ID or name is too long.'
+            continue
+        if sid in seen_ids or Worker.query.filter_by(pagarbook_staff_id=sid).first():
+            errors[sid] = 'This Staff ID is already used by a worker here.'
+            continue
+        seen_ids.add(sid)
+
+        if it.get('worker_id'):
+            w = db.session.get(Worker, it['worker_id'])
+            if w is None:
+                errors[sid] = 'That worker no longer exists. Check the file again.'
+            elif w.pagarbook_staff_id or w.id in seen_workers:
+                errors[sid] = f'{w.name} is already linked to another Staff ID.'
+            else:
+                seen_workers.add(w.id)
+                linked.append((w, sid))
+            continue
+
+        designation = str(it.get('designation') or '').strip()
+        team = str(it.get('team') or '').strip()
+        try:
+            rate = float(it.get('base_salary_per_day'))
+        except (TypeError, ValueError):
+            rate = 0
+        if not designation or not team or not 0 < rate < 100000:
+            errors[sid] = 'Fill in designation, team and daily rate.'
+            continue
+        added.append((name, designation, team, rate, sid))
+
+    if errors:
+        return jsonify({'error': 'Nothing was added. Fix the marked rows.', 'errors': errors}), 400
+
+    for w, sid in linked:
+        w.pagarbook_staff_id = sid
+        w.active = True  # an archived worker who is punching again is back
+    for args in added:
+        create_worker(*args)
+    db.session.commit()
+    return jsonify({'added': len(added), 'linked': len(linked)}), 201
 
 
 @pagarbook_bp.route('/api/pagarbook/uploads', methods=['GET'])
@@ -253,9 +381,26 @@ def checks():
     })
 
 
+@pagarbook_bp.route('/api/pagarbook/day/<date_str>', methods=['GET'])
+def day_projects(date_str):
+    """Everyone present on one day with their project, so the office can put a
+    wrong one right (supervisors can only change today and yesterday)."""
+    try:
+        d = datetime.strptime(date_str, '%Y-%m-%d').date()
+    except ValueError:
+        return jsonify({'error': 'Pick a date.'}), 400
+    if not start_date() <= d <= ist_now().date():
+        return jsonify({'error': f'Pick a date from {start_date():%d-%m-%Y} to today.'}), 400
+    names = {w.id: w.name for w in Worker.query.all()}
+    supervisors = {s.id: s.name for s in Supervisor.query.all()}
+    rows = [dict(_row(a, names), supervisor=supervisors.get(a.supervisor_id, ''))
+            for a in Attendance.query.filter_by(date=d, status='P').all()]
+    return jsonify(sorted(rows, key=lambda r: (r['project'], r['name'])))
+
+
 @pagarbook_bp.route('/api/pagarbook/assign-project', methods=['POST'])
 def assign_project():
-    """Set the project on present worker-days from the check list.
+    """Set or correct the project on present worker-days.
 
     Only the project (and optionally the work) changes - presence and OT stay
     PagarBook's, so this can't be used to pay anyone.
@@ -280,7 +425,7 @@ def assign_project():
         except (ValueError, TypeError):
             continue
         a = Attendance.query.filter_by(worker_id=wid, date=d).first()
-        if a is None or a.status != 'P':
+        if a is None or a.status != 'P' or not start_date() <= d <= ist_now().date():
             continue
         a.project = project
         if data.get('work'):

@@ -16,12 +16,26 @@ there. The app now splits the job:
   is: project + work, tick workers, Save. `POST /api/attendance` ignores any
   `status`/`ot_hours` sent; a new tag is provisionally `P` with `pb_state` NULL.
   Only workers with `Worker.pagarbook_staff_id` can be tagged.
+  - An untouched day opens with the supervisor's last crew (up to 7 days back)
+    as an unsaved draft; nothing is stored until Save.
+  - A row without a project is *not tagged* (the upload creates one per punch).
+  - Taking a worker someone else tagged needs `take_over: true`; without it the
+    whole save is refused with 409 and `conflicts`.
+  - The registry's factory entry (`FACTORY_PROJECT_ID`, default 2) is offered
+    with the projects, for general work. One main project per worker per day.
+  - There is no Add Worker here: new workers come from the office's upload.
 - **Office** (`/pagarbook`) uploads PagarBook's *Attendance Muster Roll* Excel
   each morning (Reports -> Muster Roll Report, Staff Id column ticked, this
   cycle, Excel). `services/pagarbook_muster.py` parses it;
   `routes/pagarbook.py` previews, then applies: it writes `status`, `ot_hours`,
   `pb_state`, `punch_in/out`, `worked_minutes` onto the same attendance rows,
   keeping project/work/supervisor. Idempotent - re-uploading refreshes.
+  PagarBook writes one sheet per team; every sheet is read, and linked workers
+  missing from the file are listed.
+- **New workers are created in PagarBook and enter our app from this upload**:
+  the preview lists daily staff no worker is linked to, and the office either
+  links them to an existing worker (another spelling) or adds them with
+  designation, team and day rate. Staff ID and name come from the file.
 - Rules: `1P`->P, `A`->A, `WO`->A unless punched in (there is no paid weekly
   off); half days are listed, not applied. OT = time before 09:00 + after 18:00,
   every day incl. Sunday, **rounded down to 0.5h**, computed from the punches
@@ -113,7 +127,9 @@ Same look as VISMA - AGGREGATOR: high-contrast tokens + glassmorphism.
 **PagarBook** (`/api/pagarbook/`):
 - `POST preview` / `POST apply` - Muster Roll upload (multipart `file`)
 - `GET checks` - present-no-project, tagged-no-punch, not-yet-uploaded lists
-- `POST assign-project` - set project on present days (never presence/OT)
+- `POST workers` - add/link the upload's new workers (all or nothing)
+- `GET day/<date>` - everyone present that day with project and supervisor
+- `POST assign-project` - set or correct project on present days (never presence/OT)
 - `GET uploads` - last 10 uploads
 
 **Salary** (`/api/`):

@@ -5,8 +5,11 @@
 // here only says WHERE each worker is:
 //   pick supervisor -> pick project + work -> tick workers -> Add -> Save.
 // Project and work stay selected after Add, so tagging a whole gang is quick.
-// Only workers on PagarBook face punch (with a Staff ID) are listed. Each
-// tagged row shows the punch once an upload has covered that day.
+// Only workers on PagarBook face punch (with a Staff ID) are listed; new ones
+// arrive from the office's upload, never from here. Each tagged row shows the
+// punch once an upload has covered that day.
+// A day with nothing tagged yet opens with the supervisor's last crew filled in
+// as a draft: nothing is stored until Save.
 // Tagging targets today, with a one-day buffer (Today/Yesterday); the backend
 // rejects older dates.
 
@@ -18,9 +21,12 @@ let projectValues = new Set();        // canonical "{id} - {stem_name}" strings,
 let projectRegistryError = null;      // message when the registry DB is unreachable
 let projectRegistryStale = false;     // true when serving a cached (not live) list
 let comboActiveIndex = -1;            // highlighted option in the open list
-let markedWorkerIds = new Set();      // workers marked on the selected day by ANY supervisor
+let othersTagged = new Map();         // worker_id -> {project, supervisor}: tagged that day by someone else
+let absentIds = new Set();            // untagged workers PagarBook already marked absent that day
+let previousCrew = null;              // {date, workers}: the last crew, while `entries` is a draft of it
+let editingId = null;                 // worker whose tag is open in the form (it stays in the list)
 let initialPersistedIds = new Set();  // workers this supervisor already had saved for the selected day
-let entries = [];                     // working list: {worker_id, name, role, work, project, pb_state, punch_in}
+let entries = [];                     // working list: {worker_id, name, role, work, project, pb_state, punch_in, saved, take_over}
 let markDateStr = '';                 // the day being marked (today or yesterday)
 
 document.addEventListener('DOMContentLoaded', async function () {
@@ -31,12 +37,17 @@ document.addEventListener('DOMContentLoaded', async function () {
         btn.addEventListener('click', () => onMarkDayChange(btn));
     });
 
-    await Promise.all([loadSupervisors(), loadWorkers(), loadProjects(), loadTeams()]);
+    await Promise.all([loadSupervisors(), loadWorkers(), loadProjects()]);
 
     document.getElementById('supervisorSelect').addEventListener('change', onSupervisorChange);
     document.getElementById('addSupervisorBtn').addEventListener('click', openSupervisorModal);
     document.getElementById('supervisorForm').addEventListener('submit', addSupervisor);
     document.getElementById('addEntryBtn').addEventListener('click', addEntry);
+    document.getElementById('cancelEditBtn').addEventListener('click', stopEditing);
+    document.getElementById('crewMovedBtn').addEventListener('click', crewMoved);
+    document.getElementById('crewCheckBtn').addEventListener('click', () => {
+        document.querySelector('.marked-list-header').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
     document.getElementById('finishBtn').addEventListener('click', finishAttendance);
     initProjectCombo();
 
@@ -45,12 +56,6 @@ document.addEventListener('DOMContentLoaded', async function () {
         const box = e.target.closest('input[type=checkbox]');
         if (box) box.closest('.worker-check').classList.toggle('checked', box.checked);
     });
-
-    // Add Labour (existing worker management)
-    document.getElementById('addLabourBtn').addEventListener('click', () => {
-        document.getElementById('addModal').style.display = 'flex';
-    });
-    document.getElementById('addLabourForm').addEventListener('submit', addNewLabour);
 
     document.getElementById('supervisorModal').addEventListener('click', function (e) {
         if (e.target === this) closeSupervisorModal();
@@ -130,20 +135,6 @@ async function loadWorkers() {
     }
 }
 
-// Populate the Add-Labour modal's Team dropdown from the canonical team list.
-async function loadTeams() {
-    const sel = document.getElementById('newTeam');
-    if (!sel) return;
-    try {
-        const res = await fetch('/api/teams');
-        const teams = await res.json();
-        sel.innerHTML = '<option value="">Select team...</option>' +
-            teams.map(t => `<option value="${escapeHtml(t)}">${escapeHtml(t)}</option>`).join('');
-    } catch (e) {
-        console.error('Failed to load teams:', e);
-    }
-}
-
 // Load the selectable projects live from the shared VISMA registry. On failure
 // we surface a clear error (and keep whatever was last loaded) — we never fall
 // back to free text.
@@ -200,51 +191,118 @@ async function onSupervisorChange() {
 }
 
 async function loadRoster() {
+    const day = markDateStr;
+    const supervisorId = selectedSupervisorId;
+    let data = null;
     try {
-        const res = await fetch(`/api/attendance/day-roster/${markDateStr}?supervisor_id=${selectedSupervisorId}`);
-        const data = await res.json();
+        const res = await fetch(`/api/attendance/day-roster/${day}?supervisor_id=${supervisorId}`);
+        if (res.ok) data = await res.json();
+    } catch (e) {
+        console.error('Failed to load roster:', e);
+    }
+    // The day or supervisor was switched meanwhile: that load owns the list.
+    if (day !== markDateStr || supervisorId !== selectedSupervisorId) return;
 
-        markedWorkerIds = new Set(data.marked_worker_ids || []);
-        entries = (data.marked_by_supervisor || []).map(r => ({
+    // Never keep the previous day's list on screen: Save would store it here.
+    entries = [];
+    previousCrew = null;
+    editingId = null;
+    othersTagged = new Map(((data && data.others) || []).map(o => [o.worker_id, o]));
+    absentIds = new Set((data && data.absent) || []);
+    if (data) {
+        entries = data.marked_by_supervisor.map(r => ({
             worker_id: r.worker_id,
             name: r.name,
             role: r.role || '',
             work: r.work || '',
             project: r.project || '',
             pb_state: r.pb_state || null,
-            punch_in: r.punch_in || null
+            punch_in: r.punch_in || null,
+            saved: true
         }));
-        initialPersistedIds = new Set(entries.map(e => e.worker_id));
-
-        populateWorkerSelect();
-        updateProjectComboState();
-        renderEntries();
-    } catch (e) {
-        console.error('Failed to load roster:', e);
     }
+    initialPersistedIds = new Set(entries.map(e => e.worker_id));
+    if (data && data.previous) fillPreviousCrew(data.previous);
+    document.getElementById('finishBtn').disabled = !data;
+
+    updateEditMode();
+    populateWorkerSelect();
+    updateProjectComboState();
+    renderEntries();
+    if (!data) showMessage('Could not load this day. Check the connection and pick the day again.', 'error');
 }
 
-// The tickable worker list: everyone on PagarBook face punch who isn't tagged
-// yet on the selected day (by any supervisor) or already in this list. The
-// designation under each name is the worker's fixed role, copied into the
-// saved entry on Add.
+// Start an untouched day from the supervisor's last crew. Anyone tagged by
+// someone else, marked absent, or whose project is no longer on the list is
+// left out, so the draft only holds rows that can be saved as they stand.
+function fillPreviousCrew(previous) {
+    const crew = previous.workers.filter(w => !othersTagged.has(w.worker_id) &&
+        !absentIds.has(w.worker_id) && projectValues.has(w.project));
+    if (!crew.length) return;
+    previousCrew = { date: previous.date, workers: crew };
+    entries = crew.map(w => ({ ...w, pb_state: null, punch_in: null, saved: false }));
+}
+
+// Same people, new site: empty the draft and leave the crew ticked, so only
+// the project has to be picked.
+function crewMoved() {
+    const ids = new Set(entries.filter(e => !e.saved).map(e => e.worker_id));
+    const works = new Set(entries.filter(e => !e.saved).map(e => e.work || ''));
+    entries = entries.filter(e => e.saved);
+    previousCrew = null;
+    stopEditing();
+    renderEntries();
+    document.querySelectorAll('#entryWorkers input[type=checkbox]').forEach(box => {
+        if (ids.has(parseInt(box.value))) tickWorker(box);
+    });
+    if (works.size === 1) setWorkValue([...works][0]);
+    showMessage('Pick the new project, then press Add.', 'success');
+    document.querySelector('.mark-entry-card').scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+function tickWorker(box) {
+    box.checked = true;
+    box.closest('.worker-check').classList.add('checked');
+}
+
+// The tickable worker list: everyone on PagarBook face punch who isn't in this
+// list yet. Workers someone else tagged come last, with who and where, and can
+// be taken over; workers PagarBook marked absent are shown but not tickable.
+// While a tag is being edited, only that worker is listed. The designation
+// under each name is the worker's fixed role, copied into the entry on Add.
 function populateWorkerSelect() {
     const box = document.getElementById('entryWorkers');
-    const excluded = new Set(markedWorkerIds);
-    entries.forEach(e => excluded.add(e.worker_id));
-
-    const available = allWorkers.filter(w => w.pagarbook_staff_id && !excluded.has(w.worker_id));
-    if (!available.length) {
-        box.innerHTML = '<div class="empty-state">Everyone on face punch is already tagged for this day.</div>';
+    if (editingId !== null) {
+        const e = entries.find(x => x.worker_id === editingId);
+        box.innerHTML = workerCard(e.worker_id, e.name, e.role, '', 'checked disabled');
         return;
     }
-    box.innerHTML = available.map(w => `
-        <label class="worker-check">
-            <input type="checkbox" value="${w.worker_id}" data-name="${escapeHtml(w.name)}"
-                   data-designation="${escapeHtml(w.designation || '')}">
-            <span><span class="wc-name">${escapeHtml(w.name)}</span>
-                  <span class="wc-role">${escapeHtml(w.designation || '')}</span></span>
-        </label>`).join('');
+    const mine = new Set(entries.map(e => e.worker_id));
+    const available = allWorkers.filter(w => w.pagarbook_staff_id && !mine.has(w.worker_id));
+    if (!available.length) {
+        box.innerHTML = '<div class="empty-state">Everyone on face punch is already in your list for this day.</div>';
+        return;
+    }
+    const rank = w => othersTagged.has(w.worker_id) ? 1 : absentIds.has(w.worker_id) ? 2 : 0;
+    box.innerHTML = available.slice().sort((a, b) => rank(a) - rank(b)).map(w => {
+        const other = othersTagged.get(w.worker_id);
+        const absent = !other && absentIds.has(w.worker_id);
+        return workerCard(w.worker_id, w.name, w.designation || '',
+            other ? `With ${other.supervisor} · ${other.project}` : absent ? 'No punch this day' : '',
+            absent ? 'disabled' : '');
+    }).join('');
+}
+
+function workerCard(id, name, designation, note, attrs) {
+    const cls = (attrs.includes('checked') ? ' checked' : '') + (note ? ' taken' : '');
+    return `
+        <label class="worker-check${cls}">
+            <input type="checkbox" value="${id}" data-name="${escapeAttr(name)}"
+                   data-designation="${escapeAttr(designation)}" ${attrs}>
+            <span><span class="wc-name">${escapeHtml(name)}</span>
+                  <span class="wc-role">${escapeHtml(designation)}</span>
+                  ${note ? `<span class="wc-note">${escapeHtml(note)}</span>` : ''}</span>
+        </label>`;
 }
 
 // ============================================
@@ -430,7 +488,21 @@ function addEntry() {
         return;
     }
     if (!work) { showMessage('Please choose the work done.', 'error'); return; }
+
+    if (editingId !== null) {
+        const e = entries.find(x => x.worker_id === editingId);
+        if (e.project !== project || e.work !== work) Object.assign(e, { project, work, saved: false });
+        hideMessage();
+        stopEditing();
+        renderEntries();
+        return;
+    }
     if (!ticked.length) { showMessage('Tick at least one worker.', 'error'); return; }
+
+    // Moving someone out of another supervisor's list is a choice, not a slip.
+    const taking = ticked.map(box => ({ name: box.dataset.name, ...othersTagged.get(parseInt(box.value)) }))
+        .filter(t => t.supervisor);
+    if (taking.length && !confirmTakeOver(taking)) return;
 
     ticked.forEach(box => entries.push({
         worker_id: parseInt(box.value),
@@ -440,7 +512,9 @@ function addEntry() {
         work: work,
         project: project,
         pb_state: null,
-        punch_in: null
+        punch_in: null,
+        saved: false,
+        take_over: othersTagged.has(parseInt(box.value))
     }));
 
     hideMessage();
@@ -449,22 +523,28 @@ function addEntry() {
     renderEntries();
 }
 
+function confirmTakeOver(list) {
+    return confirm('Already tagged by someone else:\n' +
+        list.map(t => `${t.name} - ${t.supervisor}, ${t.project}`).join('\n') +
+        '\n\nMove them to your list?');
+}
+
 function removeEntry(index) {
-    entries.splice(index, 1);
-    populateWorkerSelect();
+    const [gone] = entries.splice(index, 1);
+    if (gone && gone.worker_id === editingId) stopEditing(); else populateWorkerSelect();
     renderEntries();
 }
 
+// Open a tag in the form. The row stays in the list, so leaving the edit
+// unfinished keeps the tag as it was.
 function editEntry(index) {
     const e = entries[index];
-    // Remove from the list so the worker becomes selectable again, then
-    // preload the entry form with its values for re-adding.
-    entries.splice(index, 1);
+    editingId = e.worker_id;
+    hideMessage();
+    updateEditMode();
     populateWorkerSelect();
     renderEntries();
 
-    const box = document.querySelector(`#entryWorkers input[value="${e.worker_id}"]`);
-    if (box) { box.checked = true; box.closest('.worker-check').classList.add('checked'); }
     setWorkValue(e.work || '');
     // Preselect only if the stored value still exists in the registry; a
     // legacy/unmatched value is cleared so the user re-picks a canonical one.
@@ -473,6 +553,19 @@ function editEntry(index) {
     document.getElementById('projectSearch').value = known;
 
     document.querySelector('.mark-entry-card').scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+function stopEditing() {
+    editingId = null;
+    updateEditMode();
+    populateWorkerSelect();
+    renderEntries();
+}
+
+function updateEditMode() {
+    const editing = editingId !== null;
+    document.getElementById('addEntryBtn').textContent = editing ? 'Update' : 'Add';
+    document.getElementById('cancelEditBtn').style.display = editing ? '' : 'none';
 }
 
 function resetEntryForm() {
@@ -494,6 +587,7 @@ function setWorkValue(v) {
 // What PagarBook said about this worker-day. Before the office's upload has
 // covered the day there is nothing yet - the tag alone pays nobody.
 function punchPill(e) {
+    if (!e.saved) return '<span class="status-pill unsaved">Not saved yet</span>';
     if (!e.pb_state) return '<span class="status-pill wait">Waiting for PagarBook</span>';
     if (/^[\d.]+P$/i.test(e.pb_state) || (e.punch_in && e.pb_state !== 'A')) {
         return `<span class="status-pill P">Punched in${e.punch_in ? ' ' + escapeHtml(e.punch_in) : ''}</span>`;
@@ -506,6 +600,15 @@ function renderEntries() {
     const count = document.getElementById('markedCount');
     count.textContent = `(${entries.length})`;
 
+    const crewNote = document.getElementById('crewNote');
+    const draft = previousCrew && entries.some(e => !e.saved);
+    crewNote.style.display = draft ? 'flex' : 'none';
+    if (draft) {
+        document.getElementById('crewNoteText').textContent =
+            `Your crew from ${formatDMY(previousCrew.date)} is filled in: ${entries.filter(e => !e.saved).map(e => e.name).join(', ')}. ` +
+            "Remove anyone who isn't with you, then Save.";
+    }
+
     if (entries.length === 0) {
         list.innerHTML = '<div class="empty-state">No workers tagged yet. Pick a project, tick the workers and click Add.</div>';
         return;
@@ -514,7 +617,7 @@ function renderEntries() {
     // Work is editable straight from the list; project goes through Edit.
     // The pill shows the PagarBook punch once an upload has covered the day.
     list.innerHTML = entries.map((e, i) => `
-        <div class="marked-row">
+        <div class="marked-row${e.worker_id === editingId ? ' editing' : ''}">
             <div class="mr-main">
                 <span class="mr-name">${escapeHtml(e.name)}</span>
                 <span class="mr-role">${escapeHtml(e.role || '—')}</span>
@@ -529,7 +632,7 @@ function renderEntries() {
             </div>
             <div class="mr-meta">
                 <span class="mr-project" title="Project">${e.project ? escapeHtml(e.project) : 'No project'}</span>
-                ${punchPill(e)}
+                <span class="mr-pill">${punchPill(e)}</span>
             </div>
             <div class="mr-actions">
                 <button class="mr-edit" type="button" onclick="editEntry(${i})">Edit</button>
@@ -557,7 +660,11 @@ function workOptionsHtml(selected) {
 // Inline edits write straight back into `entries`; no re-render (which would
 // drop focus / collapse open selects). The committed list is what Finish saves.
 function updateEntryWork(index, value) {
-    if (entries[index]) entries[index].work = value;
+    if (!entries[index]) return;
+    entries[index].work = value;
+    entries[index].saved = false;
+    const pill = document.querySelectorAll('#markedList .mr-pill')[index];
+    if (pill) pill.innerHTML = punchPill(entries[index]);
 }
 
 
@@ -666,6 +773,7 @@ document.getElementById('shareModal')?.addEventListener('click', function (e) {
 
 async function finishAttendance() {
     if (!selectedSupervisorId) { showMessage('Select a supervisor first.', 'error'); return; }
+    if (editingId !== null) { showMessage('Press Update or Cancel on the worker you are editing first.', 'error'); return; }
 
     const btn = document.getElementById('finishBtn');
     const original = btn.textContent;
@@ -674,32 +782,44 @@ async function finishAttendance() {
     hideMessage();
 
     try {
-        // Delete records this supervisor had saved earlier but removed from the list.
-        const currentIds = new Set(entries.map(e => e.worker_id));
-        const toDelete = [...initialPersistedIds].filter(id => !currentIds.has(id));
-        for (const wid of toDelete) {
-            await fetch(`/api/attendance/${wid}/${markDateStr}`, { method: 'DELETE' });
-        }
-
-        // Upsert everything currently in the list.
-        if (entries.length > 0) {
+        // Save the list first: if someone else has tagged a worker meanwhile,
+        // nothing is stored until the supervisor has decided.
+        while (entries.length > 0) {
             const records = entries.map(e => ({
                 worker_id: e.worker_id,
                 date: markDateStr,
                 project: e.project || null,
                 role: e.role || null,
                 work: e.work || null,
-                supervisor_id: selectedSupervisorId
+                supervisor_id: selectedSupervisorId,
+                take_over: !!e.take_over
             }));
             const res = await fetch('/api/attendance', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(records)
             });
-            if (!res.ok) {
-                const err = await res.json().catch(() => ({}));
-                throw new Error(err.error || 'Failed to save');
+            if (res.ok) break;
+            const err = await res.json().catch(() => ({}));
+            if (res.status !== 409 || !err.conflicts) throw new Error(err.error || 'Failed to save');
+
+            const clash = new Set(err.conflicts.map(x => x.worker_id));
+            if (confirmTakeOver(err.conflicts)) {
+                entries.forEach(e => { if (clash.has(e.worker_id)) e.take_over = true; });
+            } else {
+                // They stay with the other supervisor, and are not ours to untag.
+                entries = entries.filter(e => !clash.has(e.worker_id));
+                clash.forEach(id => initialPersistedIds.delete(id));
+                renderEntries();
             }
+        }
+
+        // Then untag whoever this supervisor removed from the list. 404/409:
+        // already gone, or someone else's by now - nothing left to do.
+        const currentIds = new Set(entries.map(e => e.worker_id));
+        for (const wid of [...initialPersistedIds].filter(id => !currentIds.has(id))) {
+            const res = await fetch(`/api/attendance/${wid}/${markDateStr}?supervisor_id=${selectedSupervisorId}`, { method: 'DELETE' });
+            if (!res.ok && res.status !== 404 && res.status !== 409) throw new Error('Could not remove a worker. Press Save again.');
         }
 
         showMessage(`Saved: ${entries.length} worker(s) tagged.`, 'success');
@@ -710,7 +830,10 @@ async function finishAttendance() {
         const savedEntries = entries.slice();
 
         await loadProjects();  // pick up any newly created project
-        await loadRoster();    // re-sync persisted state for this supervisor
+        // Re-sync persisted state for this supervisor. If they cleared the
+        // day, don't offer the old crew straight back.
+        await loadRoster();
+        if (!savedEntries.length && previousCrew) { entries = []; previousCrew = null; populateWorkerSelect(); renderEntries(); }
 
         // Offer to post the day's attendance to WhatsApp (copy / share as text).
         if (savedEntries.length > 0) openShareModal(savedEntries);
@@ -768,62 +891,6 @@ async function addSupervisor(e) {
         console.error(err);
     }
 }
-
-// ============================================
-// ADD LABOUR (worker)
-// ============================================
-
-async function addNewLabour(e) {
-    e.preventDefault();
-
-    const name = document.getElementById('newName').value.trim();
-    const designation = document.getElementById('newDesignation').value;
-    const team = document.getElementById('newTeam').value;
-    const baseSalary = parseFloat(document.getElementById('newSalary').value) || 0;
-
-    if (!name) {
-        alert('Name is required');
-        return;
-    }
-
-    try {
-        const response = await fetch('/api/labours', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                name: name,
-                designation: designation,
-                team: team,
-                base_salary_per_day: baseSalary
-            })
-        });
-
-        if (!response.ok) {
-            const err = await response.json();
-            alert(err.error || 'Failed to add labour');
-            return;
-        }
-
-        closeAddModal();
-        document.getElementById('addLabourForm').reset();
-
-        await loadWorkers();
-        if (selectedSupervisorId) populateWorkerSelect();
-
-        showMessage(`Labour "${name}" added successfully!`, 'success');
-    } catch (error) {
-        alert('Error adding labour');
-        console.error(error);
-    }
-}
-
-function closeAddModal() {
-    document.getElementById('addModal').style.display = 'none';
-}
-
-document.getElementById('addModal')?.addEventListener('click', function (e) {
-    if (e.target === this) closeAddModal();
-});
 
 // ============================================
 // MESSAGES
