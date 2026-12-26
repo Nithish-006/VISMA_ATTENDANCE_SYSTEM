@@ -729,8 +729,6 @@ def get_attendance_summary():
     worker_data = {}
     # Track present workers (for KPI)
     present_workers = set()
-    # Activity breakdown: present worker-days per work type
-    activity = {}
 
     total_present_days = 0
     total_ot_hours = 0.0
@@ -806,10 +804,6 @@ def get_attendance_summary():
         if sup_name:
             worker_data[r.worker_id]['supervisors'].add(sup_name)
 
-        # Activity breakdown counts worker-days of work actually done (present).
-        if r.status == 'P' and r.work:
-            activity[r.work] = activity.get(r.work, 0) + 1
-
     # Build response. Each grouping (project/team/supervisor) is shaped the same
     # so the front-end can switch between them and drill into a group's members
     # (the present labours, each with their designation — for the team view this
@@ -877,12 +871,6 @@ def get_attendance_summary():
     # Working days = unique dates that had at least one Present worker
     working_days = sum(1 for d in daily_data.values() if d['present'] > 0)
 
-    # Activity breakdown sorted by worker-days desc (most-done work first)
-    activity_breakdown = [
-        {'work': work, 'days': days}
-        for work, days in sorted(activity.items(), key=lambda x: x[1], reverse=True)
-    ]
-
     return jsonify({
         'total_workers': len(present_workers),  # Only count workers with Present status
         'working_days': working_days,
@@ -893,8 +881,7 @@ def get_attendance_summary():
         'teams': teams_list,
         'supervisors': supervisors_list,
         'daily_breakdown': daily_list,
-        'workers': workers_list,
-        'activity_breakdown': activity_breakdown
+        'workers': workers_list
     })
 
 

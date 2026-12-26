@@ -201,40 +201,10 @@
     }
     .current-chip.active { background: var(--accent-fill); border-color: var(--accent-fill); color: #fff; }
 
-    .current-team {
-        background: var(--glass-card, var(--bg-primary));
-        box-shadow: var(--glass-edge, none), var(--glass-shadow, none);
-        border: 1px solid var(--border-light);
-        border-radius: 12px;
-        overflow: hidden;
-    }
-    .current-team-summary {
-        display: block;
-        padding: 0.85rem 1rem;
-        cursor: pointer;
-        list-style: none;
-        background: var(--accent-light);
-    }
-    .current-team-summary::-webkit-details-marker { display: none; }
-    .current-team-head { display: flex; align-items: center; gap: 0.6rem; }
-    .current-team-head::before {
-        content: '▸';
-        color: var(--accent-text);
-        flex-shrink: 0;
-        transition: transform 0.15s;
-    }
-    .current-team[open] .current-team-head::before { transform: rotate(90deg); }
     .team-block-name { flex: 1; font-weight: 700; font-size: 1.02rem; color: var(--text-primary); }
     .team-head-count { font-size: 0.82rem; color: var(--text-secondary); white-space: nowrap; }
     .team-head-count strong { color: var(--accent-text); font-size: 0.98rem; }
 
-    .current-role-bars { display: flex; flex-direction: column; gap: 0.45rem; margin-top: 0.7rem; }
-
-    .current-members {
-        display: flex; flex-wrap: wrap; gap: 0.5rem;
-        padding: 0.85rem 1rem;
-        border-top: 1px solid var(--border-light);
-    }
     .current-member {
         display: inline-flex; align-items: center; gap: 0.5rem;
         background: var(--bg-tertiary);
@@ -867,23 +837,6 @@ function renderPeriod(data) {
 
     let html = '';
 
-    // Activity breakdown (worker-days per work type) as simple proportional bars.
-    if (data.activity_breakdown && data.activity_breakdown.length) {
-        const max = Math.max(...data.activity_breakdown.map(a => a.days));
-        html += `<div class="summary-block-title">Work done</div><div class="activity-list">`;
-        data.activity_breakdown.forEach(a => {
-            const pct = max ? Math.round((a.days / max) * 100) : 0;
-            html += `
-                <div class="activity-bar">
-                    <span class="ab-label">${escapeHtml(a.work)}</span>
-                    <span class="ab-track"><span class="ab-fill" style="width:${pct}%"></span></span>
-                    <span class="ab-count">${a.days}</span>
-                </div>
-            `;
-        });
-        html += `</div>`;
-    }
-
     // Breakdown for the chosen grouping (project / supervisor / team), with a
     // drill-down to the present labours and their roles.
     html += renderGroupBreakdown(data);
@@ -984,9 +937,8 @@ function renderCurrent(data) {
         return;
     }
 
-    // HEAD: overall designation split across every present head — a quick-glance
-    // overview that sits above the per-team breakdown. Each worker belongs to one
-    // team, so summing the per-team designation counts gives the overall figure.
+    // Overall designation split across every present head. Each worker belongs to
+    // one team, so summing the per-team designation counts gives the overall figure.
     const overall = {};
     teams.forEach(t => (t.members || []).forEach(m => {
         const d = m.designation || 'No role';
@@ -1017,46 +969,9 @@ function renderCurrent(data) {
                 </div>`).join('')}
         </div>
         <div id="designationDrill"></div>
-        <div class="summary-block-title">By Team</div>
     `;
 
-    const teamsHtml = teams.map(t => {
-        // Designation split — distinct heads per role, biggest first.
-        const roles = {};
-        (t.members || []).forEach(m => {
-            const d = m.designation || 'No role';
-            roles[d] = (roles[d] || 0) + 1;
-        });
-        const roleEntries = Object.entries(roles).sort((a, b) => b[1] - a[1]);
-        const max = Math.max(1, ...roleEntries.map(r => r[1]));
-        const bars = roleEntries.map(([d, c]) => `
-            <div class="activity-bar">
-                <span class="ab-label">${escapeHtml(d)}</span>
-                <span class="ab-track"><span class="ab-fill" style="width:${Math.round(c / max * 100)}%"></span></span>
-                <span class="ab-count">${c}</span>
-            </div>`).join('');
-
-        // Drill-down: just who they are — name + designation, no attendance data.
-        const members = (t.members || []).slice().sort((a, b) => a.name.localeCompare(b.name)).map(m => `
-            <span class="current-member">
-                <span class="gm-name">${escapeHtml(m.name)}</span>
-                ${m.designation ? `<span class="gm-role">${escapeHtml(m.designation)}</span>` : ''}
-            </span>`).join('');
-
-        return `
-            <details class="current-team">
-                <summary class="current-team-summary">
-                    <div class="current-team-head">
-                        <span class="team-block-name">${escapeHtml(t.name)}</span>
-                        <span class="team-head-count"><strong>${t.worker_count}</strong> ${t.worker_count === 1 ? 'head' : 'heads'}</span>
-                    </div>
-                    <div class="current-role-bars">${bars}</div>
-                </summary>
-                <div class="current-members">${members}</div>
-            </details>`;
-    }).join('');
-
-    body.innerHTML = overviewHtml + teamsHtml;
+    body.innerHTML = overviewHtml;
     selectedRole = null;  // fresh render starts with the drill-down closed
 }
 
