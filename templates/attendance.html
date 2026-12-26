@@ -22,21 +22,21 @@
     .tag-native {
         width: 100%;
         min-width: 0;
-        height: 44px;
+        height: 46px;
         padding: 0 10px;
         border: 1px solid var(--border-light);
         border-radius: var(--radius-sm);
         background: var(--bg-primary);
         color: var(--text-primary);
         font: inherit;
-        font-size: 1rem;
+        font-size: 1.0625rem;
     }
     .tag-native:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-glow); }
     #moveAllBtn { width: 100%; min-height: 44px; height: auto; margin-top: 8px; padding: 8px 12px; white-space: normal; }
     #sameWork { margin-bottom: 8px; }
     .worker-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 8px; align-items: start; }
     .worker-row { border: 1px solid var(--border-light); border-radius: var(--radius-sm); background: var(--bg-primary); }
-    .worker-row.on { border-color: var(--accent); }
+    .worker-row.on { border-color: var(--accent); background: var(--accent-light); }
     .worker-row.off { background: var(--bg-tertiary); }
     .wr-head { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 8px 12px; cursor: pointer; user-select: none; }
     .worker-row.off .wr-head { cursor: default; }
@@ -157,7 +157,7 @@
         transition: transform 0.15s;
     }
     .group-card[open] .group-card-summary::before { transform: rotate(90deg); }
-    .group-card[open] > .group-card-summary { background: var(--bg-tertiary); }
+    .group-card[open] > .group-card-summary { background: var(--accent-light); }
     .group-card-name { font-weight: 600; flex: 1; min-width: 0; }
     .group-card-stats { display: flex; gap: 0.75rem; font-size: 0.82rem; color: var(--text-secondary); }
     .gc-stat strong { color: var(--text-primary); }
@@ -175,7 +175,11 @@
     .gm-name { font-weight: 500; }
     .gm-role {
         font-size: 0.72rem;
-        color: var(--text-tertiary);
+        background: var(--accent-light);
+        border: 1px solid var(--accent);
+        border-radius: 6px;
+        padding: 0.05rem 0.4rem;
+        color: var(--accent-text);
     }
     .gm-meta { margin-left: auto; display: flex; gap: 0.6rem; font-size: 0.8rem; color: var(--text-secondary); }
     .gm-ot { color: var(--accent-text); }
