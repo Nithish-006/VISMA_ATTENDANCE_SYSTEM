@@ -71,6 +71,9 @@ class Config:
     # Read-only connection to the shared VISMA projects registry (may be None
     # if not configured; the registry service handles that case explicitly).
     PROJECTS_DB_URL = get_projects_db_url()
+    # The registry entry for factory / general work ("2 - FACTORY EXPENSE"),
+    # offered to supervisors alongside the real projects.
+    FACTORY_PROJECT_ID = int(os.environ.get('FACTORY_PROJECT_ID', '2'))
     # How long (seconds) the projects list is cached before re-querying.
     PROJECTS_CACHE_TTL = int(os.environ.get('PROJECTS_CACHE_TTL', '60'))
 

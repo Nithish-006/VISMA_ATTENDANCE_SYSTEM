@@ -34,7 +34,28 @@
     .worker-check.checked { border-color: var(--accent); background: var(--accent-light); }
     .worker-check .wc-name { font-weight: 600; font-size: 0.9rem; color: var(--text-primary); line-height: 1.2; }
     .worker-check .wc-role { display: block; font-size: 0.72rem; color: var(--text-tertiary); text-transform: uppercase; letter-spacing: 0.03em; }
+    .worker-check .wc-note { display: block; margin-top: 2px; font-size: 0.75rem; color: var(--warning-text); }
+    .worker-check:has(input:disabled:not(:checked)) { cursor: default; background: var(--bg-tertiary); }
     .worker-checklist .empty-state { grid-column: 1 / -1; }
+    .mark-entry-card.tag-mode .entry-action { display: flex; gap: 8px; }
+    .crew-note {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-bottom: 14px;
+        padding: 12px 14px;
+        border: 1px solid var(--warning);
+        border-radius: var(--radius-sm);
+        background: var(--warning-light);
+        color: var(--warning-text);
+        font-weight: 600;
+        font-size: 0.9rem;
+    }
+    .crew-note-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .marked-row.editing { border-color: var(--accent); }
+    .status-pill.unsaved { color: var(--warning-text); background: var(--warning-light); text-transform: none; letter-spacing: 0; }
     .status-pill.wait { color: var(--text-secondary); background: var(--bg-tertiary); }
     .status-pill.wait, .status-pill.P, .status-pill.A { text-transform: none; letter-spacing: 0; }
     @media (max-width: 768px) {
@@ -304,15 +325,6 @@
                         </svg>
                         <span>Add New Supervisor</span>
                     </button>
-                    <button id="addLabourBtn" class="btn btn-secondary btn-add-worker" title="Add New Worker">
-                        <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                            <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
-                            <circle cx="8.5" cy="7" r="4"/>
-                            <line x1="20" y1="8" x2="20" y2="14"/>
-                            <line x1="23" y1="11" x2="17" y2="11"/>
-                        </svg>
-                        <span>Add New Worker</span>
-                    </button>
                 </div>
             </div>
         </div>
@@ -346,6 +358,14 @@
 
                     <!-- Marking component (revealed once a supervisor is chosen) -->
                     <div id="markComponent" class="mark-component" style="display: none;">
+                        <!-- Shown while the list below is a draft of the last crew. -->
+                        <div id="crewNote" class="crew-note" style="display: none;">
+                            <span id="crewNoteText"></span>
+                            <span class="crew-note-actions">
+                                <button id="crewCheckBtn" class="btn btn-primary" type="button">Check and save</button>
+                                <button id="crewMovedBtn" class="btn btn-secondary" type="button">Different project today</button>
+                            </span>
+                        </div>
                         <!-- Supervisors only say WHERE each worker is. Present/absent
                              and OT come from the PagarBook face punch (uploaded by
                              the office), so there is no P/A or OT here. Project and
@@ -390,6 +410,7 @@
                             </div>
                             <div class="entry-field entry-action">
                                 <button id="addEntryBtn" class="btn btn-primary" type="button">Add</button>
+                                <button id="cancelEditBtn" class="btn btn-secondary" type="button" style="display: none;">Cancel</button>
                             </div>
                         </div>
 
@@ -491,45 +512,6 @@
     </div>
 </div>
 
-<!-- Add Labour Modal -->
-<div id="addModal" class="modal" style="display: none;">
-    <div class="modal-content modal-small">
-        <div class="modal-header">
-            <h2>Add New Labour</h2>
-            <button class="close-btn" onclick="closeAddModal()">&times;</button>
-        </div>
-        <div class="modal-body">
-            <form id="addLabourForm">
-                <div class="form-group">
-                    <label>Name *</label>
-                    <input type="text" id="newName" required placeholder="Enter worker name">
-                </div>
-                <div class="form-group">
-                    <label>Designation</label>
-                    <select id="newDesignation">
-                        <option value="">Select designation...</option>
-                        <option value="FITTER">FITTER</option>
-                        <option value="WELDER">WELDER</option>
-                        <option value="HELPER">HELPER</option>
-                        <option value="RIGGER">RIGGER</option>
-                    </select>
-                </div>
-                <div class="form-group">
-                    <label>Team</label>
-                    <select id="newTeam">
-                        <option value="">Select team...</option>
-                    </select>
-                </div>
-                <div class="form-group">
-                    <label>Base Salary/Day</label>
-                    <input type="number" id="newSalary" min="0" step="50" placeholder="Optional - set later">
-                </div>
-                <button type="submit" class="submit-btn">Add Labour</button>
-            </form>
-        </div>
-    </div>
-</div>
-
 <!-- Share Attendance Modal (shown after Finish, to post the day's roster to WhatsApp) -->
 <div id="shareModal" class="modal" style="display: none;">
     <div class="modal-content modal-small">
@@ -563,7 +545,7 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="{{ url_for('static', filename='js/attendance.js') }}?v=20261218a"></script>
+<script src="{{ url_for('static', filename='js/attendance.js') }}?v=20261226a"></script>
 <script>
 // Panel switching
 let currentPanel = 'mark';

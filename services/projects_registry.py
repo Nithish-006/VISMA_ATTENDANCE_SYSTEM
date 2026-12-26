@@ -29,8 +29,13 @@ _cache = {"data": None, "ts": 0.0}
 # project_type of 'project', 'design', or 'other'; designs and others are
 # internal (e.g. factory expense) and must not appear in the attendance
 # dropdown. Filter on project_type so only true projects are listed.
+#
+# One exception (decided 2026-12-26): the registry's factory-expense entry, so
+# general work that is for no project still gets tagged. It is listed first.
 _QUERY = text(
-    "SELECT id, stem_name FROM projects WHERE project_type = 'project' ORDER BY id"
+    "SELECT id, stem_name FROM projects "
+    "WHERE project_type = 'project' OR id = :factory_id "
+    "ORDER BY id <> :factory_id, id"
 )
 
 
@@ -69,7 +74,7 @@ def _fetch_from_db():
             "Projects registry DB is not configured (set PROJECTS_DB_* env vars)."
         )
     with engine.connect() as conn:
-        rows = conn.execute(_QUERY).fetchall()
+        rows = conn.execute(_QUERY, {'factory_id': Config.FACTORY_PROJECT_ID}).fetchall()
     return [
         {"id": row[0], "value": canonical_value(row[0], row[1])}
         for row in rows

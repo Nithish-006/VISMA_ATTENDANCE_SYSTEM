@@ -92,11 +92,17 @@ def get_teams():
 
 @attendance_bp.route('/api/attendance/day-roster/<date_str>', methods=['GET'])
 def get_day_roster(date_str):
-    """Roster for the Mark Attendance flow.
+    """Roster for the Tag Projects flow, for one supervisor and day.
 
-    Returns the workers a given supervisor has already marked on this date,
-    plus every worker_id marked by anyone (so the UI can hide them from the
-    "add worker" dropdown and prevent double-assignment).
+    marked_by_supervisor - workers this supervisor has tagged.
+    others   - workers someone else has tagged (project and by whom), so taking
+               one over is a visible choice, never an accident.
+    absent   - untagged workers PagarBook already marked absent that day.
+    previous - this supervisor's crew on their last tagged day, to start the
+               day from. Only sent while they have tagged nobody yet.
+
+    A row with no project is NOT tagged: the Muster Roll upload creates one for
+    every punch, and those workers still need a project.
     """
     try:
         roster_date = datetime.strptime(date_str, '%Y-%m-%d').date()
@@ -106,32 +112,105 @@ def get_day_roster(date_str):
     supervisor_id = request.args.get('supervisor_id', type=int)
 
     records = Attendance.query.filter_by(date=roster_date).all()
-    marked_worker_ids = [r.worker_id for r in records]
+    tagged = [r for r in records if r.project]
+    info = _worker_info_map([r.worker_id for r in records])
+    supervisors = {s.id: s.name for s in Supervisor.query.all()}
 
-    marked_by_supervisor = []
-    if supervisor_id is not None:
-        sup_records = [r for r in records if r.supervisor_id == supervisor_id]
-        info = _worker_info_map([r.worker_id for r in sup_records])
-        for r in sup_records:
-            w = info.get(r.worker_id)
-            marked_by_supervisor.append({
-                'worker_id': r.worker_id,
-                'name': w.name if w else f'Worker {r.worker_id}',
-                'role': r.role or '',
-                'work': r.work or '',
-                'status': r.status,
-                'ot_hours': float(r.ot_hours) if r.ot_hours else 0,
-                'project': r.project or '',
-                'pb_state': r.pb_state,
-                'punch_in': r.punch_in,
-            })
-        marked_by_supervisor.sort(key=lambda x: x['name'])
+    def entry(r, workers):
+        w = workers.get(r.worker_id)
+        return {
+            'worker_id': r.worker_id,
+            'name': w.name if w else f'Worker {r.worker_id}',
+            'role': r.role or '',
+            'work': r.work or '',
+            'status': r.status,
+            'ot_hours': float(r.ot_hours) if r.ot_hours else 0,
+            'project': r.project or '',
+            'pb_state': r.pb_state,
+            'punch_in': r.punch_in,
+        }
+
+    mine, others = [], []
+    for r in tagged:
+        if supervisor_id is not None and r.supervisor_id == supervisor_id:
+            mine.append(entry(r, info))
+        else:
+            others.append({'worker_id': r.worker_id, 'project': r.project,
+                           'supervisor': supervisors.get(r.supervisor_id, 'the office')})
+    mine.sort(key=lambda x: x['name'])
+    absent = [r.worker_id for r in records
+              if not r.project and r.status == 'A' and r.pb_state is not None]
+
+    previous = None
+    if supervisor_id is not None and not mine:
+        previous = _previous_crew(supervisor_id, roster_date, entry)
 
     return jsonify({
         'date': date_str,
-        'marked_worker_ids': marked_worker_ids,
-        'marked_by_supervisor': marked_by_supervisor
+        'marked_by_supervisor': mine,
+        'others': others,
+        'absent': absent,
+        'previous': previous,
     })
+
+
+# How far back to look for a supervisor's last crew: past a Sunday or a few
+# days off, but not so far that the list is about some old site.
+PREVIOUS_CREW_DAYS = 7
+
+
+def _previous_crew(supervisor_id, before, entry):
+    """The crew this supervisor tagged on their last tagged day, or None.
+
+    Only workers who can still be tagged (active, on face punch) and who were
+    not absent that day are offered.
+    """
+    base = Attendance.query.filter(
+        Attendance.supervisor_id == supervisor_id,
+        Attendance.date < before,
+        Attendance.date >= before - timedelta(days=PREVIOUS_CREW_DAYS),
+        Attendance.status == 'P',
+        Attendance.project.isnot(None), Attendance.project != '')
+    last = base.order_by(Attendance.date.desc()).first()
+    if last is None:
+        return None
+    rows = base.filter(Attendance.date == last.date).all()
+    workers = {i: w for i, w in _worker_info_map([r.worker_id for r in rows]).items()
+               if w.active and w.pagarbook_staff_id}
+    crew = sorted((dict(entry(r, workers), role=workers[r.worker_id].designation or '')
+                   for r in rows if r.worker_id in workers), key=lambda x: x['name'])
+    return {
+        'date': last.date.isoformat(),
+        'workers': [{k: e[k] for k in ('worker_id', 'name', 'role', 'work', 'project')}
+                    for e in crew],
+    } if crew else None
+
+
+def _tag_conflicts(records):
+    """Records that would take a worker from whoever tagged them already.
+
+    Two supervisors tagging one worker used to end with the last save silently
+    winning. Now the second one is told and has to choose (`take_over`).
+    """
+    supervisors = {s.id: s.name for s in Supervisor.query.all()}
+    out = []
+    for rec in records:
+        if rec.pop('take_over', False):
+            continue
+        row = Attendance.query.filter_by(
+            worker_id=rec['worker_id'],
+            date=datetime.strptime(rec['date'], '%Y-%m-%d').date()).first()
+        if row is None or not row.project or row.supervisor_id == rec.get('supervisor_id'):
+            continue
+        if row.supervisor_id is None and row.project == rec.get('project'):
+            continue  # the office set the same project; just record the supervisor
+        out.append({
+            'worker_id': row.worker_id,
+            'name': db.session.get(Worker, row.worker_id).name,
+            'project': row.project,
+            'supervisor': supervisors.get(row.supervisor_id, 'the office'),
+        })
+    return out
 
 
 @attendance_bp.route('/api/labours', methods=['GET'])
@@ -223,7 +302,9 @@ def mark_attendance():
 
     Only workers on biometric attendance (with a PagarBook Staff ID) can be
     tagged - anyone else could never be confirmed by an upload. Tagging is
-    limited to today and yesterday.
+    limited to today and yesterday. Taking a worker another supervisor (or the
+    office) tagged needs `take_over: true` on that record, else 409 and nothing
+    is saved.
     """
     data = request.get_json()
 
@@ -243,6 +324,13 @@ def mark_attendance():
         # Presence and OT are PagarBook's alone.
         rec.pop('status', None)
         rec.pop('ot_hours', None)
+
+    conflicts = _tag_conflicts(records_to_check)
+    if conflicts:
+        return jsonify({
+            'error': 'Someone else has already tagged: ' + ', '.join(c['name'] for c in conflicts),
+            'conflicts': conflicts,
+        }), 409
 
     if isinstance(data, list):
         results = []
@@ -278,6 +366,9 @@ def delete_attendance(worker_id, date_str):
     A day an upload already covered holds PagarBook's punch, which must
     survive - so only the supervisor's part (project/work/supervisor) is
     cleared. A day not yet uploaded is just a tag, and is removed.
+
+    `?supervisor_id=` says who is untagging: a worker someone else has since
+    taken over is theirs now, and is left alone (409).
     """
     try:
         record_date = datetime.strptime(date_str, '%Y-%m-%d').date()
@@ -290,6 +381,10 @@ def delete_attendance(worker_id, date_str):
     record = Attendance.query.filter_by(worker_id=worker_id, date=record_date).first()
     if not record:
         return jsonify({'error': 'Record not found'}), 404
+
+    supervisor_id = request.args.get('supervisor_id', type=int)
+    if supervisor_id is not None and record.supervisor_id != supervisor_id:
+        return jsonify({'error': 'Someone else has tagged this worker since.'}), 409
 
     if record.pb_state is not None:
         record.project = None
@@ -413,14 +508,45 @@ def _recalculate_monthly_salaries(affected_periods):
     db.session.commit()
 
 
+def create_worker(name, designation, team, base_salary, staff_id):
+    """Add a Worker master row (caller commits).
+
+    A zeroed salary row for the current month is also seeded so the worker
+    shows up immediately in the monthly salary view.
+    """
+    worker = Worker(
+        name=name,
+        designation=designation,
+        team=team,
+        base_salary_per_day=base_salary,
+        pagarbook_staff_id=staff_id,
+        active=True,
+    )
+    db.session.add(worker)
+    db.session.flush()  # assign worker.id before the salary row references it
+
+    now = ist_now()
+    db.session.add(Salary(
+        worker_id=worker.id,
+        name=name,
+        designation=designation,
+        base_salary_per_day=base_salary,
+        monthly_salaried=bool(worker.monthly_salaried),
+        year=now.year,
+        month=now.month,
+        total_working_days=0,
+        ot_hours=0,
+        total_salary=0
+    ))
+    return worker
+
+
 @attendance_bp.route('/api/labours', methods=['POST'])
 def add_labour():
-    """Add a new worker.
+    """Add a new worker by hand (Salary page).
 
-    Creates the Worker master row — its id is a real auto-increment PK, so the
-    old race-prone max(worker_id)+1 is gone. A zeroed salary row for the current
-    month is also seeded so the worker shows up immediately in the monthly
-    salary view, exactly as before.
+    Workers on face punch normally arrive from the Muster Roll upload instead
+    (routes/pagarbook.py add_workers), so their ID and name are never retyped.
     """
     data = request.get_json()
 
@@ -435,31 +561,7 @@ def add_labour():
     if staff_id and Worker.query.filter_by(pagarbook_staff_id=staff_id).first():
         return jsonify({'error': f'PagarBook ID {staff_id} is already used by another worker'}), 400
 
-    worker = Worker(
-        name=name,
-        designation=designation,
-        team=team,
-        base_salary_per_day=base_salary,
-        pagarbook_staff_id=staff_id,
-        active=True,
-    )
-    db.session.add(worker)
-    db.session.flush()  # assign worker.id before the salary row references it
-
-    now = ist_now()
-    salary = Salary(
-        worker_id=worker.id,
-        name=name,
-        designation=designation,
-        base_salary_per_day=base_salary,
-        monthly_salaried=bool(worker.monthly_salaried),
-        year=now.year,
-        month=now.month,
-        total_working_days=0,
-        ot_hours=0,
-        total_salary=0
-    )
-    db.session.add(salary)
+    worker = create_worker(name, designation, team, base_salary, staff_id)
     db.session.commit()
 
     return jsonify(worker.to_dict()), 201
