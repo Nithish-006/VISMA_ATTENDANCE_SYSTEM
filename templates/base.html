@@ -23,6 +23,20 @@
 </head>
 <body>
     {% block content %}{% endblock %}
+    <script>
+      // A sign-in that has run out answers 401: go and sign in again, from
+      // whichever page and request it happened on.
+      (function () {
+        const realFetch = window.fetch;
+        window.fetch = async function (...args) {
+          const res = await realFetch.apply(this, args);
+          if (res.status === 401 && new URL(res.url, location.href).origin === location.origin) {
+            location.href = '/login?next=' + encodeURIComponent(location.pathname);
+          }
+          return res;
+        };
+      })();
+    </script>
     <!-- Shows every date as DD-MM-YYYY (incl. date inputs). Loaded before the
          page scripts so the inputs are upgraded before anything sets them. -->
     <script src="{{ url_for('static', filename='js/date-format.js') }}"></script>

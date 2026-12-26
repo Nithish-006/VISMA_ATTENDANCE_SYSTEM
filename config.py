@@ -63,6 +63,16 @@ class Config:
     SQLALCHEMY_TRACK_MODIFICATIONS = False
     SECRET_KEY = os.environ.get('SECRET_KEY', 'dev-secret-key')
 
+    # Sign-in (routes/auth.py). Set only in the environment, never in the code:
+    # the repository is public. Unset or weak means nobody can sign in.
+    OFFICE_PASSWORD = os.environ.get('OFFICE_PASSWORD')
+    SUPERVISOR_PASSWORD = os.environ.get('SUPERVISOR_PASSWORD')
+    SESSION_COOKIE_SAMESITE = 'Lax'
+    # HTTPS-only cookie wherever the app is deployed (local runs are plain http).
+    SESSION_COOKIE_SECURE = bool(os.environ.get('RAILWAY_ENVIRONMENT_NAME')
+                                 or os.environ.get('RAILWAY_ENVIRONMENT')
+                                 or os.environ.get('FLASK_ENV') == 'production')
+
     # Shared secret guarding external integration endpoints (e.g. the finance
     # app's project-salary feed). When unset, those endpoints refuse all calls
     # rather than running open — security must be opted into explicitly.

@@ -80,6 +80,9 @@
 
     <footer class="landing-footer">
         <p>Factory Worker Management System</p>
+        <form method="post" action="{{ url_for('auth.logout') }}" style="margin-top: 12px;">
+            <button type="submit" class="btn btn-secondary">Sign out</button>
+        </form>
     </footer>
 </div>
 {% endblock %}

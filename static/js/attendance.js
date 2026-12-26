@@ -40,7 +40,8 @@ document.addEventListener('DOMContentLoaded', async function () {
     await Promise.all([loadSupervisors(), loadWorkers(), loadProjects()]);
 
     document.getElementById('supervisorSelect').addEventListener('change', onSupervisorChange);
-    document.getElementById('addSupervisorBtn').addEventListener('click', openSupervisorModal);
+    // Office only: supervisors don't get this button.
+    document.getElementById('addSupervisorBtn')?.addEventListener('click', openSupervisorModal);
     document.getElementById('supervisorForm').addEventListener('submit', addSupervisor);
     document.getElementById('addEntryBtn').addEventListener('click', addEntry);
     document.getElementById('cancelEditBtn').addEventListener('click', stopEditing);
