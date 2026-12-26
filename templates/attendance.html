@@ -36,14 +36,14 @@
     #sameWork { margin-bottom: 8px; }
     .worker-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 8px; align-items: start; }
     .worker-row { border: 1px solid var(--border-light); border-radius: var(--radius-sm); background: var(--bg-primary); }
-    .worker-row.on { border-color: var(--accent); background: var(--accent-light); }
+    .worker-row.on { border-color: var(--accent); }
     .worker-row.off { background: var(--bg-tertiary); }
     .wr-head { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 8px 12px; cursor: pointer; user-select: none; }
     .worker-row.off .wr-head { cursor: default; }
     .wr-head input { width: 22px; height: 22px; accent-color: var(--accent-fill); flex: none; }
     .wr-who { flex: 1; min-width: 0; }
     .wr-name { display: block; font-weight: 600; font-size: 0.95rem; line-height: 1.25; color: var(--text-primary); overflow-wrap: anywhere; }
-    .wr-role { font-size: 0.75rem; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.03em; }
+    .wr-role { font-size: 0.75rem; color: var(--text-secondary); }
     .wr-note { display: block; font-size: 0.8rem; color: var(--warning-text); }
     .wr-tag { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 8px; align-items: center; padding: 0 12px 12px; }
     .wr-tag label { font-size: 0.8rem; font-weight: 600; color: var(--text-secondary); }
@@ -60,7 +60,6 @@
         padding: 10px 14px calc(10px + env(safe-area-inset-bottom, 0px));
         border-top: 1px solid var(--border-light);
         background: var(--bg-primary);
-        box-shadow: var(--shadow-lg);
     }
     .save-bar .message { min-height: 0; margin: 0 auto 10px; padding: 10px 14px; max-width: 900px; text-align: left; }
     .save-bar-row { display: flex; align-items: center; gap: 12px; max-width: 900px; margin: 0 auto; }
@@ -111,7 +110,7 @@
     .group-by-label { font-size: 0.85rem; color: var(--text-secondary); }
     .group-by-toggle {
         display: inline-flex;
-        background: var(--glass-well, var(--bg-tertiary));
+        background: var(--bg-tertiary);
         border-radius: 999px;
         padding: 4px;
         gap: 4px;
@@ -135,8 +134,7 @@
     }
     .group-breakdown { display: flex; flex-direction: column; gap: 0.5rem; }
     .group-card {
-        background: var(--glass-card, var(--bg-primary));
-        box-shadow: var(--glass-edge, none), var(--glass-shadow, none);
+        background: var(--bg-primary);
         border: 1px solid var(--border-light);
         border-radius: 10px;
         overflow: hidden;
@@ -159,7 +157,7 @@
         transition: transform 0.15s;
     }
     .group-card[open] .group-card-summary::before { transform: rotate(90deg); }
-    .group-card[open] > .group-card-summary { background: var(--accent-light); }
+    .group-card[open] > .group-card-summary { background: var(--bg-tertiary); }
     .group-card-name { font-weight: 600; flex: 1; min-width: 0; }
     .group-card-stats { display: flex; gap: 0.75rem; font-size: 0.82rem; color: var(--text-secondary); }
     .gc-stat strong { color: var(--text-primary); }
@@ -177,13 +175,7 @@
     .gm-name { font-weight: 500; }
     .gm-role {
         font-size: 0.72rem;
-        text-transform: uppercase;
-        letter-spacing: 0.03em;
-        background: var(--accent-light);
-        border: 1px solid var(--accent);
-        border-radius: 6px;
-        padding: 0.05rem 0.4rem;
-        color: var(--accent-text);
+        color: var(--text-tertiary);
     }
     .gm-meta { margin-left: auto; display: flex; gap: 0.6rem; font-size: 0.8rem; color: var(--text-secondary); }
     .gm-ot { color: var(--accent-text); }
@@ -219,8 +211,7 @@
         gap: 0.5rem;
     }
     .co-chip {
-        background: var(--glass-card, var(--bg-primary));
-        box-shadow: var(--glass-edge, none), var(--glass-shadow, none);
+        background: var(--bg-primary);
         border: 1px solid var(--border-light);
         border-radius: 12px;
         padding: 0.7rem 0.8rem;
@@ -230,8 +221,8 @@
     .co-count { font-size: 1.4rem; font-weight: 700; color: var(--text-primary); line-height: 1.1; }
     .co-chip.co-total .co-count { color: var(--accent-text); }
     .co-label {
-        font-size: 0.7rem; font-weight: 600; text-transform: uppercase;
-        letter-spacing: 0.03em; color: var(--text-secondary); margin-top: 0.25rem;
+        font-size: 0.7rem; font-weight: 600;
+        color: var(--text-secondary); margin-top: 0.25rem;
     }
     /* Designation chips drill down to the actual workers behind the count. */
     .co-chip.co-clickable { cursor: pointer; transition: border-color 0.12s, box-shadow 0.12s; }
@@ -239,8 +230,7 @@
     .co-chip.co-active { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-light); }
 
     .designation-drill {
-        background: var(--glass-card, var(--bg-primary));
-        box-shadow: var(--glass-edge, none), var(--glass-shadow, none);
+        background: var(--bg-primary);
         border: 1px solid var(--border-light);
         border-radius: 12px;
         padding: 0.85rem 1rem;
@@ -339,7 +329,7 @@
                     <!-- Supervisor gate -->
                     <div class="supervisor-bar">
                         <div class="sup-select-group">
-                            <label for="supervisorSelect">{{ 'YOUR NAME:' if is_supervisor else 'SUPERVISOR:' }}</label>
+                            <label for="supervisorSelect">{{ 'Your name' if is_supervisor else 'Supervisor' }}</label>
                             <select id="supervisorSelect" class="select-input"{% if is_supervisor %} data-remember{% endif %}>
                                 <option value="">-- Select --</option>
                             </select>
