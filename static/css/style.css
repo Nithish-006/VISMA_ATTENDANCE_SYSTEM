@@ -2313,8 +2313,11 @@ tr.total-row td {
 @media (max-width: 600px) {
     .summary-mode-toggle { display: flex; width: 100%; }
     .summary-mode-btn { flex: 1; }
-    .activity-bar { grid-template-columns: 84px 1fr 34px; gap: 8px; }
-    .period-workers { grid-template-columns: 1fr; }
+    .activity-bar { grid-template-columns: minmax(0, 124px) minmax(0, 1fr) 34px; gap: 8px; }
+    /* minmax(0, ...): a plain 1fr grows to fit the longest project list. */
+    .period-workers { grid-template-columns: minmax(0, 1fr); }
+    .pwc-head { flex-wrap: wrap; }
+    .pwc-meta { white-space: normal; overflow-wrap: anywhere; }
     .day-chooser,
     .period-chooser { gap: 8px; }
     .period-custom { width: 100%; }
@@ -2328,10 +2331,16 @@ tr.total-row td {
     .day-quick-chips,
     .period-quick-chips { width: 100%; overflow-x: visible; }
     .day-quick-chips .quick-filter-pill,
-    .period-quick-chips .quick-filter-pill { flex: 1 1 0; min-width: 0; }
+    .period-quick-chips .quick-filter-pill {
+        flex: 1 1 auto;
+        min-width: 0;
+        height: 40px;
+        padding: 0 4px;
+        border-radius: 20px;
+    }
 
     .day-summary-strip { flex-wrap: nowrap; }
-    .day-summary-strip .dss-item { flex: 1 1 0; text-align: center; }
+    .day-summary-strip .dss-item { flex: 1 1 auto; padding: 6px 8px; text-align: center; white-space: nowrap; }
 
     .group-by-bar { flex-wrap: nowrap; }
     .group-by-toggle { flex: 1; display: flex; }
@@ -3436,8 +3445,14 @@ select.edit-input {
 .cs-native-hidden {
     /* Keep it in the DOM/form but visually gone and non-interactive. */
     position: absolute !important;
-    width: 1px;
-    height: 1px;
+    /* !important: the phone rules set these fields to 100% width, which let
+       the hidden select push dialogs sideways. */
+    width: 1px !important;
+    min-width: 0 !important;
+    height: 1px !important;
+    min-height: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
     opacity: 0;
     pointer-events: none;
     clip: rect(0 0 0 0);
@@ -4936,4 +4951,92 @@ select.edit-input {
     border: 0;
     opacity: 0;
     pointer-events: none;
+}
+
+/* ============================================================
+   PHONES: tap targets and text sizes (last, so it wins)
+   Controls are at least 40px high, text at least 12px, and typed
+   fields 16px, below which iPhones zoom the page on focus.
+   ============================================================ */
+@media (max-width: 768px) {
+    .header-left .back-btn,
+    .tab-btn,
+    .summary-mode-btn,
+    .group-by-btn,
+    .pay-type-opt,
+    .month-filter-bar .filter-pill {
+        min-height: 40px;
+    }
+
+    .tab-btn { font-size: 0.875rem; }
+
+    .close-btn {
+        width: 44px;
+        height: 44px;
+        flex-shrink: 0;
+    }
+
+    .link-btn { min-height: 40px; padding: 0 6px; }
+
+    .marked-row .mr-edit { min-height: 40px; min-width: 56px; }
+    .marked-row .mr-remove { width: 44px; height: 40px; }
+    .marked-row .cs-trigger.mr-work-input { min-height: 40px; }
+
+    input.select-input,
+    input.text-input,
+    input.date-input,
+    .summary-filters .filter-group input.text-input,
+    .summary-filters .filter-group input.date-input,
+    .cs-search {
+        font-size: 16px;
+    }
+
+    .summary-filters .filter-group label,
+    .edit-table td::before,
+    .worker-summary-table td.ws-stat::before,
+    .summary-stat-label,
+    .pb-stat,
+    .label-short,
+    .daily-breakdown-table th,
+    .pwc-label,
+    .wc-role,
+    .gm-role,
+    .co-label,
+    .mr-inline-label,
+    .day-status,
+    .day-ot {
+        font-size: 0.75rem;
+    }
+
+    /* Sentence case, so 12px headings still fit a third of a phone and the
+       daily table shows all five columns without scrolling. */
+    .summary-stat-card:not(.stat-success) .summary-stat-label {
+        text-transform: none;
+        letter-spacing: 0;
+        white-space: normal;
+        overflow: visible;
+    }
+
+    .daily-breakdown-table th {
+        text-transform: none;
+        letter-spacing: 0;
+    }
+
+    .daily-breakdown-table th,
+    .daily-breakdown-table td {
+        padding-left: 4px;
+        padding-right: 4px;
+    }
+    .daily-breakdown-table th:first-child,
+    .daily-breakdown-table td:first-child { padding-left: 10px; }
+    .daily-breakdown-table th:last-child,
+    .daily-breakdown-table td:last-child { padding-right: 10px; }
+}
+
+/* Narrowest phones (320px): nothing clipped */
+@media (max-width: 350px) {
+    .salary-filters { grid-template-columns: minmax(0, 1fr); }
+    .day-summary-strip { gap: 6px; }
+    .day-summary-strip .dss-item { padding: 6px 4px; font-size: 0.75rem; }
+    .worker-summary-table td.ws-name { white-space: normal; overflow: visible; }
 }

@@ -78,6 +78,12 @@
     .pb-new-err:empty { display: none; }
     .pb-daypick { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; font-weight: 600; color: var(--text-primary); }
     .pb-empty { color: var(--text-secondary); font-size: 0.9rem; padding: 10px 0; }
+    @media (max-width: 768px) {
+        .pb-card { padding: 16px; }
+        .pb-tab { min-height: 40px; }
+        .pb-stat .k { font-size: 0.75rem; }
+        details.pb-more summary { padding: 10px 0; }
+    }
     @media (max-width: 600px) {
         .pb-assign { grid-template-columns: 1fr; }
         .pb-actions .btn { flex: 1; }
