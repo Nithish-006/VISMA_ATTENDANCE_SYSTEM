@@ -28,6 +28,9 @@ there. The app now splits the job:
     whole save is refused with 409 and `conflicts`.
   - The registry's factory entry (`FACTORY_PROJECT_ID`, default 2) is offered
     with the projects, for general work. One main project per worker per day.
+  - WhatsApp: a message to copy or share opens after Save, and from the button
+    that replaces Save once all is saved. It says Present / Absent / OT only for
+    workers PagarBook has confirmed; before that it lists who is tagged where.
   - There is no Add Worker here: new workers come from the office's upload.
 - **Office** (`/pagarbook`) uploads PagarBook's *Attendance Muster Roll* Excel
   each morning (Reports -> Muster Roll Report, Staff Id column ticked, this

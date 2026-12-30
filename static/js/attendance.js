@@ -26,7 +26,7 @@ let absentIds = new Set();            // untagged workers PagarBook already mark
 let lastWork = {};                    // worker_id -> the work they did last, to fill in on tick
 let previousCrew = null;              // {date, workers}: the last crew, while `entries` is a draft of it
 let savedRows = new Map();            // worker_id -> entry as stored for this supervisor and day
-let entries = [];                     // ticked workers: {worker_id, name, role, work, project, pb_state, punch_in, saved, take_over}
+let entries = [];                     // ticked workers: {worker_id, name, role, work, project, status, ot_hours, pb_state, punch_in, saved, take_over}
 let rows = [];                        // everyone listed, in a fixed order: {worker_id, name, role}
 let rosterLoaded = false;             // false after a failed load: nothing may be saved
 let changed = false;                  // the supervisor changed something since the last load
@@ -52,6 +52,7 @@ document.addEventListener('DOMContentLoaded', async function () {
     await Promise.all([loadSupervisors(), loadWorkers(), loadProjects()]);
 
     document.getElementById('supervisorSelect').addEventListener('change', onSupervisorChange);
+    document.getElementById('shareBtn').addEventListener('click', () => openShareModal(entries));
     // Office only: supervisors don't get this button or its dialog.
     document.getElementById('addSupervisorBtn')?.addEventListener('click', openSupervisorModal);
     document.getElementById('supervisorForm')?.addEventListener('submit', addSupervisor);
@@ -253,6 +254,8 @@ async function loadRoster() {
         role: r.role || '',
         work: r.work || '',
         project: r.project || '',
+        status: r.status,
+        ot_hours: r.ot_hours || 0,
         pb_state: r.pb_state || null,
         punch_in: r.punch_in || null,
         saved: true
@@ -468,6 +471,10 @@ function updateSaveBar() {
         `${entries.length} ticked` +
         (waiting ? ` · ${waiting} not saved` : entries.length ? ' · all saved' : '');
     document.getElementById('finishBtn').disabled = !rosterLoaded;
+    // Nothing left to save: the same spot offers the WhatsApp message instead.
+    const share = rosterLoaded && entries.length > 0 && !waiting;
+    document.getElementById('finishBtn').style.display = share ? 'none' : '';
+    document.getElementById('shareBtn').style.display = share ? '' : 'none';
 }
 
 // ============================================
@@ -649,8 +656,8 @@ function escapeHtml(str) {
 // ============================================
 // SHARE TO WHATSAPP
 //
-// After Finish, the day's roster is rendered as plain WhatsApp-friendly text the
-// supervisor can either copy to the clipboard or one-tap share via wa.me. We do
+// After Save, and from the Share button on any saved day, the roster is rendered
+// as plain WhatsApp-friendly text to copy or one-tap share via wa.me. We do
 // not auto-post to any group (no official API supports that and unofficial
 // automation risks a ban) — the supervisor picks the group and hits send.
 // ============================================
@@ -667,44 +674,46 @@ function formatShareDate(dateStr) {
     return formatDMY(dateStr);
 }
 
+// Workers under their project, projects in name order: "1. NAME — Welding (+2 OT)".
+function projectLines(list) {
+    const groups = {};
+    list.forEach(e => { (groups[e.project] = groups[e.project] || []).push(e); });
+    return Object.keys(groups).sort((a, b) => a.localeCompare(b)).flatMap(proj => [
+        '',
+        `*${proj}*`,
+        ...groups[proj].map((e, i) => `${i + 1}. ${e.name}` +
+            (e.work ? ` — ${e.work}` : '') +
+            (e.pb_state && e.ot_hours > 0 ? ` (+${e.ot_hours} OT)` : ''))
+    ]);
+}
+
 // Build the plain-text attendance report. *bold* markers render as bold in
 // WhatsApp; on any other surface they're harmless asterisks.
+//
+// Present, absent and OT come only from PagarBook, so they are stated only for
+// workers its upload has confirmed. Before that the message is a list of who is
+// tagged where: a tick alone must never announce someone as present.
 function buildAttendanceMessage(list) {
-    // Presence and OT are PagarBook's; this is the supervisor's site list.
-    const present = list.slice().sort((a, b) => a.name.localeCompare(b.name));
+    const sorted = list.slice().sort((a, b) => a.name.localeCompare(b.name));
+    const waiting = sorted.filter(e => !e.pb_state);
+    const absent = sorted.filter(e => e.pb_state && e.status === 'A');
+    const present = sorted.filter(e => e.pb_state && e.status !== 'A');
+    const confirmed = present.length + absent.length > 0;
 
-    const lines = [];
-    lines.push(`📋 *Sites — ${formatShareDate(markDateStr)}*`);
+    const lines = [`📋 *${confirmed ? 'Attendance' : 'Sites'} — ${formatShareDate(markDateStr)}*`];
     const sup = currentSupervisorName();
     if (sup) lines.push(`👷 Supervisor: ${sup}`);
-    lines.push('');
 
-    lines.push(`👥 *Workers (${present.length})*`);
-    if (present.length) {
-        // Group present workers under their project. Workers without a project
-        // fall under "No project", listed last; projects otherwise alphabetical.
-        const groups = {};
-        present.forEach(e => {
-            const proj = e.project || 'No project';
-            (groups[proj] = groups[proj] || []).push(e);
-        });
-        const projectNames = Object.keys(groups).sort((a, b) => {
-            if (a === 'No project') return 1;
-            if (b === 'No project') return -1;
-            return a.localeCompare(b);
-        });
-        projectNames.forEach(proj => {
-            lines.push('');
-            lines.push(`*${proj}*`);
-            groups[proj].forEach((e, i) => {
-                const work = e.work ? ` — ${e.work}` : '';
-                lines.push(`${i + 1}. ${e.name}${work}`);
-            });
-        });
+    if (confirmed) {
+        const totalOT = present.reduce((sum, e) => sum + e.ot_hours, 0);
+        lines.push('', `✅ *Present (${present.length})*`, ...(present.length ? projectLines(present) : ['—']));
+        lines.push('', `❌ *Absent (${absent.length})*`,
+            ...(absent.length ? absent.map((e, i) => `${i + 1}. ${e.name}`) : ['—']));
+        if (waiting.length) lines.push('', `⏳ *Not confirmed yet (${waiting.length})*`, ...projectLines(waiting));
+        lines.push('', `🕐 Total OT: ${Math.round(totalOT * 10) / 10} hrs`);
     } else {
-        lines.push('—');
+        lines.push('', `👥 *Workers (${waiting.length})*`, ...projectLines(waiting));
     }
-
     return lines.join('\n');
 }
 
@@ -824,8 +833,9 @@ async function finishAttendance() {
         if (!savedEntries.length && previousCrew) { entries = []; previousCrew = null; renderAll(); }
         if (rosterLoaded) showMessage(`Saved: ${savedEntries.length} worker${savedEntries.length === 1 ? '' : 's'} tagged.`, 'success');
 
-        // Offer to post the day's attendance to WhatsApp (copy / share as text).
-        if (savedEntries.length > 0) openShareModal(savedEntries);
+        // Offer to post the day to WhatsApp (copy / share as text). The reloaded
+        // rows also carry what PagarBook has confirmed.
+        if (savedEntries.length > 0) openShareModal(rosterLoaded ? entries : savedEntries);
     } catch (e) {
         showMessage(e.message || 'Failed to save.', 'error');
         console.error(e);

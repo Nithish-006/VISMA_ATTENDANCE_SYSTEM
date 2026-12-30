@@ -457,6 +457,7 @@
     <div class="save-bar-row">
         <span id="saveCount"></span>
         <button id="finishBtn" class="btn btn-primary" type="button">Save</button>
+        <button id="shareBtn" class="btn btn-success" type="button" style="display: none;">Share on WhatsApp</button>
     </div>
 </div>
 
@@ -482,7 +483,7 @@
 
 {% endif %}
 
-<!-- Share Attendance Modal (shown after Finish, to post the day's roster to WhatsApp) -->
+<!-- Share Attendance Modal (shown after Save and from the Share button, to post the day's roster to WhatsApp) -->
 <div id="shareModal" class="modal" style="display: none;">
     <div class="modal-content modal-small">
         <div class="modal-header">
@@ -490,11 +491,11 @@
             <button class="close-btn" onclick="closeShareModal()">&times;</button>
         </div>
         <div class="modal-body">
-            <p class="share-hint">Attendance saved. Post it to your WhatsApp group:</p>
+            <p class="share-hint">Tap Share, pick your WhatsApp group, then send:</p>
             <pre id="sharePreview" class="share-preview"></pre>
             <div class="share-actions">
                 <button type="button" class="btn btn-secondary" id="copyShareBtn" onclick="copyAttendanceText()">📋 Copy</button>
-                <a id="waShareBtn" class="btn btn-primary" target="_blank" rel="noopener">🟢 Share to WhatsApp</a>
+                <a id="waShareBtn" class="btn btn-success" target="_blank" rel="noopener">Share</a>
             </div>
         </div>
     </div>
@@ -517,7 +518,7 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="{{ url_for('static', filename='js/attendance.js') }}?v=20261227a"></script>
+<script src="{{ url_for('static', filename='js/attendance.js') }}?v=20261230a"></script>
 {% if not is_supervisor %}
 <script>
 // Panel switching
