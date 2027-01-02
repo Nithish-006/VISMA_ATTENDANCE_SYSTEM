@@ -173,6 +173,10 @@ class Attendance(db.Model):
     punch_out = db.Column(db.String(5))
     worked_minutes = db.Column(db.Integer)
     pb_synced_at = db.Column(db.DateTime)
+    # True when the upload filled in the project because nobody tagged the
+    # worker: it is their last project from a supervisor's tag (up to 7 days
+    # back). A supervisor's or the office's own tag clears it.
+    project_auto = db.Column(db.Boolean, nullable=False, default=False, server_default='0')
     created_at = db.Column(db.DateTime, server_default=db.func.now())
     updated_at = db.Column(db.DateTime, server_default=db.func.now(), onupdate=db.func.now())
 
@@ -194,7 +198,18 @@ class Attendance(db.Model):
             'pb_state': self.pb_state,
             'punch_in': self.punch_in,
             'punch_out': self.punch_out,
+            'project_auto': bool(self.project_auto),
         }
+
+
+class PagarbookIgnoredStaff(db.Model):
+    """PagarBook staff the office said are not workers here (a test login, an
+    office person), so the upload stops asking about them."""
+    __tablename__ = 'pagarbook_ignored_staff'
+
+    staff_id = db.Column(db.String(20), primary_key=True)
+    name = db.Column(db.String(100))
+    created_at = db.Column(db.DateTime, server_default=db.func.now())
 
 
 class PagarbookUpload(db.Model):

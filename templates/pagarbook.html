@@ -73,6 +73,7 @@
     .pb-new-fields { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 10px; }
     .pb-new-fields label { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 0.8rem; font-weight: 600; color: var(--text-secondary); }
     .pb-new-fields .select-input { width: 100%; min-width: 0; }
+    .pb-unignore { border: none; background: none; padding: 0 2px; color: var(--accent-text); font: inherit; text-decoration: underline; cursor: pointer; }
     .pb-new-err { color: var(--danger-text); font-weight: 600; font-size: 0.85rem; margin-top: 6px; }
     .pb-new-err:empty { display: none; }
     .pb-daypick { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; font-weight: 600; color: var(--text-primary); }
@@ -121,7 +122,7 @@
                 <li>Columns: make sure <b>Staff Id</b> is ticked</li>
                 <li>Date: <b>this salary cycle</b> (1st of the month to today; on the 1st, pick last month. Today itself is skipped until tomorrow) · Staff: <b>all staff</b> · Format: <b>Excel</b> → <b>Generate Report</b></li>
                 <li>Open the <b>Downloads</b> tab in PagarBook and download the file</li>
-                <li>Choose it below → <b>Check file</b> → add any new workers it lists → <b>Apply</b></li>
+                <li>Choose it below. That's all: it is saved straight away. Only a person new to PagarBook needs you, once</li>
             </ol>
             <label class="pb-drop" id="pbDrop" style="margin-top:14px; position:relative;">
                 <input type="file" id="pbFile" accept=".xlsx">
@@ -130,8 +131,7 @@
                 <span class="pb-file" id="pbFileName"></span>
             </label>
             <div class="pb-actions">
-                <button class="btn btn-secondary" id="pbPreviewBtn" type="button" disabled>Check file</button>
-                <button class="btn btn-primary" id="pbApplyBtn" type="button" disabled>Apply</button>
+                <button class="btn btn-secondary" id="pbApplyBtn" type="button" disabled>Upload again</button>
             </div>
             <div id="pbResult"></div>
             <p class="pb-sub" id="pbLast" style="margin:12px 0 0;"></p>
@@ -140,7 +140,7 @@
         <!-- 2. Daily checks -->
         <section class="pb-card">
             <h2>2 · Daily checks</h2>
-            <p class="pb-sub">Fix these after each upload, so every paid day lands on a project.</p>
+            <p class="pb-sub">Usually empty: a present worker nobody tagged gets their last project by itself. A wrong one can be put right under Correct a day.</p>
             <div class="pb-tabs" role="tablist">
                 <button class="pb-tab active" data-k="no_project" type="button">Present, no project <span id="cnt_no_project"></span></button>
                 <button class="pb-tab" data-k="no_punch" type="button">Tagged, no punch <span id="cnt_no_punch"></span></button>
@@ -172,5 +172,5 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="{{ url_for('static', filename='js/pagarbook.js') }}?v=20261226a"></script>
+<script src="{{ url_for('static', filename='js/pagarbook.js') }}?v=20270102a"></script>
 {% endblock %}
