@@ -78,6 +78,36 @@
     .pb-new-err:empty { display: none; }
     .pb-daypick { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; font-weight: 600; color: var(--text-primary); }
     .pb-empty { color: var(--text-secondary); font-size: 0.9rem; padding: 10px 0; }
+    /* Guided mode (?guide=1): one thing at a time. */
+    .pb-guide { border-left: 4px solid var(--accent); }
+    .gd-top { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+    .gd-count { font-weight: 700; color: var(--accent-text); white-space: nowrap; }
+    .gd-bar { flex: 1; height: 6px; background: var(--bg-track); border-radius: 999px; overflow: hidden; }
+    .gd-bar span { display: block; height: 100%; background: var(--accent); }
+    .gd-link { border: none; background: none; padding: 6px 2px; color: var(--text-secondary); font: inherit; font-size: 0.875rem; text-decoration: underline; cursor: pointer; white-space: nowrap; }
+    .pb-guide h2 { font-size: 1.2rem; }
+    .gd-opts { display: flex; flex-direction: column; gap: 8px; margin: 4px 0 16px; }
+    .gd-opt { display: flex; align-items: center; gap: 12px; padding: 12px 14px; min-height: 52px; border: 1px solid var(--border-medium);
+        border-radius: var(--radius-md); background: var(--bg-primary); cursor: pointer; color: var(--text-primary); }
+    .gd-opt:hover { background: var(--bg-tertiary); }
+    .gd-opt:has(input:checked) { border-color: var(--accent); background: var(--accent-light); }
+    .gd-opt input { width: 20px; height: 20px; accent-color: var(--accent-fill); flex: none; }
+    .gd-opt small { display: block; color: var(--text-secondary); font-size: 0.82rem; margin-top: 2px; }
+    .gd-fields { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; padding: 4px 0 6px 34px; }
+    .gd-fields[hidden] { display: none; }
+    .gd-fields label { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 0.8rem; font-weight: 600; color: var(--text-secondary); }
+    .gd-fields .select-input { width: 100%; min-width: 0; }
+    .gd-rows { margin-top: 0; }
+    .gd-main { height: 48px; padding: 0 28px; margin-top: 4px; font-size: 1rem; }
+    .gd-done { text-align: center; padding: 12px 0 4px; }
+    .gd-tick { width: 52px; height: 52px; margin: 0 auto 10px; border-radius: 50%; background: var(--success); color: #fff;
+        font-size: 1.6rem; font-weight: 700; line-height: 52px; }
+    .gd-actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 14px; }
+    .gd-actions .btn { height: 46px; padding: 0 24px; }
+    @media (max-width: 600px) {
+        .gd-fields { grid-template-columns: 1fr; padding-left: 0; }
+        .gd-main { width: 100%; }
+    }
     @media (max-width: 768px) {
         .pb-card { padding: 16px; }
         .pb-tab { min-height: 40px; }
@@ -113,6 +143,9 @@
     </header>
 
     <main class="main-content pb-wrap">
+        <!-- Guided mode, from the home pop-up: one thing at a time -->
+        <section class="pb-card pb-guide" id="pbGuide" hidden aria-live="polite"></section>
+
         <!-- 1. Upload -->
         <section class="pb-card">
             <h2>1 · Upload today's Muster Roll</h2>
@@ -172,5 +205,6 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="{{ url_for('static', filename='js/pagarbook.js') }}?v=20270102a"></script>
+<script src="{{ url_for('static', filename='js/pagarbook.js') }}?v=20270102b"></script>
+<script src="{{ url_for('static', filename='js/pagarbook-guide.js') }}?v=20270102a"></script>
 {% endblock %}
