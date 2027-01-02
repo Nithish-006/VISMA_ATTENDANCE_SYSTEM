@@ -104,7 +104,9 @@ def get_day_roster(date_str):
                ticking a name fills in their work.
 
     A row with no project is NOT tagged: the Muster Roll upload creates one for
-    every punch, and those workers still need a project.
+    every punch, and those workers still need a project. Nor is a project the
+    upload filled in (`project_auto`): it is only a guess the supervisor may
+    replace.
     """
     try:
         roster_date = datetime.strptime(date_str, '%Y-%m-%d').date()
@@ -114,7 +116,7 @@ def get_day_roster(date_str):
     supervisor_id = request.args.get('supervisor_id', type=int)
 
     records = Attendance.query.filter_by(date=roster_date).all()
-    tagged = [r for r in records if r.project]
+    tagged = [r for r in records if r.project and not r.project_auto]
     info = _worker_info_map([r.worker_id for r in records])
     supervisors = {s.id: s.name for s in Supervisor.query.all()}
 
@@ -217,8 +219,9 @@ def _tag_conflicts(records):
         row = Attendance.query.filter_by(
             worker_id=rec['worker_id'],
             date=datetime.strptime(rec['date'], '%Y-%m-%d').date()).first()
-        if row is None or not row.project or row.supervisor_id == rec.get('supervisor_id'):
-            continue
+        if (row is None or not row.project or row.project_auto
+                or row.supervisor_id == rec.get('supervisor_id')):
+            continue  # a project the upload filled in is anyone's to replace
         if row.supervisor_id is None and row.project == rec.get('project'):
             continue  # the office set the same project; just record the supervisor
         out.append({
@@ -407,6 +410,7 @@ def delete_attendance(worker_id, date_str):
         record.project = None
         record.work = None
         record.supervisor_id = None
+        record.project_auto = False
     else:
         db.session.delete(record)
     db.session.commit()
@@ -440,6 +444,7 @@ def _upsert_attendance(data):
             attendance.ot_hours = data['ot_hours']
         if 'project' in data:
             attendance.project = data['project']
+            attendance.project_auto = False
         if 'supervisor_id' in data:
             attendance.supervisor_id = data['supervisor_id']
         if 'role' in data:

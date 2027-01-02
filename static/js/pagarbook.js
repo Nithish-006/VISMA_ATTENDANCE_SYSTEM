@@ -1,10 +1,10 @@
 // PagarBook Upload page (office).
 //
-// 1. Upload: the Muster Roll is sent to /api/pagarbook/preview (changes
-//    nothing) and, after the office has read the summary, the same file to
-//    /api/pagarbook/apply.
-//    People in the file who aren't in our app yet are added in between, from
-//    the same summary, so their days are part of the same Apply.
+// 1. Upload: choosing the Muster Roll sends it straight to /api/pagarbook/apply
+//    (one step, the same every morning; re-uploading is safe). The result says
+//    what was done. People in the file who aren't in our app yet are listed
+//    there; once they are added (or marked "not a worker here") the same file
+//    is applied again by itself, so their days come in too.
 // 2. Daily checks: present days without a project (assign one here), tagged
 //    days PagarBook says were absent, tags no upload has covered yet, and any
 //    one day in full, to correct a wrong project.
@@ -40,9 +40,9 @@ function fmtDate(iso) {
 function setFile(f) {
     pbFile = f || null;
     document.getElementById('pbFileName').textContent = pbFile ? pbFile.name : '';
-    document.getElementById('pbPreviewBtn').disabled = !pbFile;
-    document.getElementById('pbApplyBtn').disabled = true;
+    document.getElementById('pbApplyBtn').disabled = !pbFile;
     document.getElementById('pbResult').innerHTML = '';
+    if (pbFile) apply();
 }
 
 async function send(url) {
@@ -57,11 +57,7 @@ async function send(url) {
 function renderSummary(s) {
     const stat = (k, v, warn) => `<div class="pb-stat${warn ? ' warn' : ''}"><div class="k">${k}</div><div class="v">${v}</div></div>`;
     let html = '';
-    if (s.applied) {
-        html += `<div class="pb-banner ok">Applied. ${s.days_changed} worker-day(s) updated.</div>`;
-    } else {
-        html += `<div class="pb-banner info">Checked - nothing saved yet. Read the summary, then press Apply.</div>`;
-    }
+    html += `<div class="pb-banner ok">Done. ${s.days_changed} worker-day${s.days_changed === 1 ? '' : 's'} updated.</div>`;
     html += `<p class="pb-sub" style="margin:12px 0 0">${fmtDate(s.date_from)} to ${fmtDate(s.date_to)} · ${s.workers} workers${s.sheets.length > 1 ? ` · ${s.sheets.length} team sheets read (${s.sheets.map(esc).join(', ')})` : ''}</p>`;
     if (s.unread_sheets.length) {
         html += `<div class="pb-banner err">Could not read these sheets, so anyone on them is missing: ${s.unread_sheets.map(esc).join(', ')}</div>`;
@@ -70,20 +66,28 @@ function renderSummary(s) {
         stat('Present days', s.present_days) +
         stat('Absent days', s.absent_days) +
         stat('OT hours', s.ot_hours) +
-        stat('Will change', s.days_changed) +
-        stat('Present, no project', s.present_without_project, s.present_without_project > 0) +
+        stat('Project filled in', s.auto_filled.length) +
+        stat('Need a project', s.present_without_project, s.present_without_project > 0) +
         '</div>';
+    if (s.present_without_project > 0) {
+        html += `<p class="pb-sub" style="margin:0">Nobody tagged these and they had no project in the last 7 days: set one under <b>Present, no project</b> below.</p>`;
+    }
 
     if (s.missing_workers.length) {
-        html += `<div class="pb-banner info">In our app but not in this file, so their days ${s.applied ? 'were not' : 'will not be'} updated: ${s.missing_workers.map(esc).join(', ')}.<br>If they have left, archive them on the Salary page. If not, download the report again with all staff.</div>`;
+        html += `<p class="pb-sub" style="margin:12px 0 0">Not in this file, so not updated: ${s.missing_workers.map(esc).join(', ')}. If they have left, archive them on the Salary page.</p>`;
     }
     if (s.no_staff_id.length) {
         html += `<div class="pb-banner err">No Staff ID in PagarBook, so their days are skipped: ${s.no_staff_id.map(esc).join(', ')}. Give them a Staff ID there and download the report again.</div>`;
     }
     html += newWorkersHtml(s);
     if (s.status_changes.length) {
-        html += `<details class="pb-more" open><summary>Present/absent changed by PagarBook (${s.status_changes.length})</summary><ul class="pb-list">` +
+        html += `<details class="pb-more"><summary>Present/absent changed by PagarBook (${s.status_changes.length})</summary><ul class="pb-list">` +
             s.status_changes.map(c => `<li><span class="d">${fmtDate(c.date)}</span>${esc(c.name)}: ${c.from || '-'} → ${c.to}${c.project ? ' · ' + esc(c.project) : ''}</li>`).join('') +
+            '</ul></details>';
+    }
+    if (s.auto_filled.length) {
+        html += `<details class="pb-more"><summary>Projects filled in from the last tag (${s.auto_filled.length})</summary><ul class="pb-list">` +
+            s.auto_filled.map(c => `<li><span class="d">${fmtDate(c.date)}</span>${esc(c.name)} · ${esc(c.project)}</li>`).join('') +
             '</ul></details>';
     }
     if (s.warnings.length) {
@@ -91,8 +95,9 @@ function renderSummary(s) {
             s.warnings.map(w => `<li><span class="d">${fmtDate(w.date)}</span>${esc(w.name)}: ${esc(w.note)}</li>`).join('') +
             '</ul></details>';
     }
-    if (s.skipped_monthly_staff.length) {
-        html += `<p class="pb-sub" style="margin-top:12px">Monthly staff, not handled here: ${s.skipped_monthly_staff.map(esc).join(', ')}</p>`;
+    if (s.ignored_staff.length) {
+        html += `<p class="pb-sub" style="margin:12px 0 0">Not workers here, not asked about: ` +
+            s.ignored_staff.map(x => { const sid = x.split(' ')[0]; return `${esc(x)} <button type="button" class="pb-unignore" data-sid="${esc(sid)}">ask again</button>`; }).join(', ') + '</p>';
     }
     document.getElementById('pbResult').innerHTML = html;
     syncNewWorkerCards();
@@ -108,9 +113,6 @@ function options(list, selected, placeholder) {
 function newWorkersHtml(s) {
     newWorkers = s.new_workers;
     if (!newWorkers.length) return '';
-    if (s.applied) {
-        return `<div class="pb-banner err">Not in our app, so their days were skipped: ${newWorkers.map(w => `${esc(w.staff_id)} ${esc(w.name)}`).join(', ')}. Press Check file again to add them.</div>`;
-    }
     const cards = newWorkers.map((w, i) => {
         const matched = new Set(w.matches.map(m => m.worker_id));
         const others = s.unlinked_workers.filter(u => !matched.has(u.worker_id));
@@ -118,6 +120,7 @@ function newWorkersHtml(s) {
         // safe start. (No optgroups: custom-select.js doesn't show their labels.)
         const who = (w.matches.length ? '<option value="">-- Choose --</option>' : '') +
             '<option value="new">New worker</option>' +
+            '<option value="ignore">Not a worker here - don\'t ask again</option>' +
             w.matches.map(m => `<option value="${m.worker_id}">Same person: ${esc(m.name)} (${esc([m.designation, m.team, '₹' + m.rate + '/day', m.monthly_salaried ? 'monthly pay, no OT' : '', m.active ? '' : 'archived'].filter(Boolean).join(', '))})</option>`).join('') +
             others.map(u => `<option value="${u.worker_id}">Already here: ${esc(u.name)}${u.designation || u.team ? ` (${esc([u.designation, u.team].filter(Boolean).join(', '))})` : ''}</option>`).join('');
         return `<div class="pb-new" data-i="${i}">
@@ -133,7 +136,7 @@ function newWorkersHtml(s) {
     }).join('');
     return `<div class="pb-newbox">
         <h3>New in this file (${newWorkers.length})</h3>
-        <p class="pb-sub">Add them before you apply, or their days are skipped. If someone is already in our app under another spelling, pick them so they aren't added twice.</p>
+        <p class="pb-sub">Their days were skipped. Once you add them, the file is applied again by itself. Someone already in our app under another spelling: pick them, so they aren't added twice. Only once per person.</p>
         ${cards}
         <button class="btn btn-primary" id="pbAddWorkersBtn" type="button">Add ${newWorkers.length === 1 ? 'this worker' : `these ${newWorkers.length} workers`}</button>
         <div class="pb-new-err" id="pbNewErr" role="alert"></div>
@@ -161,6 +164,8 @@ async function addWorkers() {
         let err = '';
         if (!who) {
             err = 'Choose who this is.';
+        } else if (who === 'ignore') {
+            item.ignore = true;
         } else if (who !== 'new') {
             item.worker_id = +who;
         } else {
@@ -189,7 +194,7 @@ async function addWorkers() {
             boxErr.textContent = data.error || 'Could not add the workers.';
             return;
         }
-        await preview();  // same file, now with their days included
+        await apply();  // same file, now with their days included
     } catch (e) {
         boxErr.textContent = 'Could not reach the server. Try again.';
     } finally {
@@ -197,33 +202,23 @@ async function addWorkers() {
     }
 }
 
-async function preview() {
-    const btn = document.getElementById('pbPreviewBtn');
-    btn.disabled = true; btn.textContent = 'Checking…';
-    try {
-        const s = await send('/api/pagarbook/preview');
-        renderSummary(s);
-        document.getElementById('pbApplyBtn').disabled = false;
-    } catch (e) {
-        document.getElementById('pbResult').innerHTML = `<div class="pb-banner err">${esc(e.message)}</div>`;
-    } finally {
-        btn.disabled = !pbFile; btn.textContent = 'Check file';
-    }
-}
-
 async function apply() {
     const btn = document.getElementById('pbApplyBtn');
-    btn.disabled = true; btn.textContent = 'Applying…';
+    btn.disabled = true; btn.textContent = 'Uploading…';
     try {
         const s = await send('/api/pagarbook/apply');
         renderSummary(s);
         loadChecks();
     } catch (e) {
         document.getElementById('pbResult').innerHTML = `<div class="pb-banner err">${esc(e.message)}</div>`;
-        btn.disabled = false;
     } finally {
-        btn.textContent = 'Apply';
+        btn.disabled = !pbFile; btn.textContent = 'Upload again';
     }
+}
+
+async function unignore(sid) {
+    await fetch('/api/pagarbook/ignored/' + encodeURIComponent(sid), { method: 'DELETE' }).catch(() => {});
+    if (pbFile) apply();
 }
 
 // ---------- Daily checks ----------
@@ -292,7 +287,8 @@ function renderChecks() {
     box.innerHTML = Object.keys(byDate).sort().reverse().map(d => {
         const items = byDate[d].map(([r, i]) => {
             const punch = r.punch_in ? `${esc(r.punch_in)}–${esc(r.punch_out || '?')}` : '';
-            const meta = [punch, r.project ? esc(r.project) : (currentTab === 'day' ? 'No project' : ''), r.supervisor ? esc(r.supervisor) : ''].filter(Boolean).join(' · ');
+            const proj = r.project ? esc(r.project) + (r.auto ? ' (filled in)' : '') : (currentTab === 'day' ? 'No project' : '');
+            const meta = [punch, proj, r.supervisor ? esc(r.supervisor) : ''].filter(Boolean).join(' · ');
             return selectable
                 ? `<label class="pb-check-row"><input type="checkbox" data-i="${i}" data-d="${d}"><span class="n">${esc(r.name)}</span><span class="m">${meta}</span></label>`
                 : `<div class="pb-check-row" style="cursor:default"><span class="n">${esc(r.name)}</span><span class="m">${meta}</span></div>`;
@@ -391,7 +387,6 @@ document.addEventListener('DOMContentLoaded', () => {
     ['dragenter', 'dragover'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('drag'); }));
     ['dragleave', 'drop'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove('drag'); }));
     drop.addEventListener('drop', e => { if (e.dataTransfer.files[0]) setFile(e.dataTransfer.files[0]); });
-    document.getElementById('pbPreviewBtn').addEventListener('click', preview);
     document.getElementById('pbApplyBtn').addEventListener('click', apply);
     document.getElementById('pbAssignBtn').addEventListener('click', assignProject);
     document.getElementById('pbCheckList').addEventListener('change', e => {
@@ -406,7 +401,10 @@ document.addEventListener('DOMContentLoaded', () => {
     }));
     document.getElementById('pbDayDate').addEventListener('change', loadDay);
     const result = document.getElementById('pbResult');
-    result.addEventListener('click', e => { if (e.target.id === 'pbAddWorkersBtn') addWorkers(); });
+    result.addEventListener('click', e => {
+        if (e.target.id === 'pbAddWorkersBtn') addWorkers();
+        if (e.target.classList.contains('pb-unignore')) unignore(e.target.dataset.sid);
+    });
     result.addEventListener('change', e => { if (e.target.classList.contains('nw-who')) syncNewWorkerCards(); });
     setupCombo();
     loadProjects();

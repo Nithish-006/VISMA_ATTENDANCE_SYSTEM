@@ -35,15 +35,29 @@ there. The app now splits the job:
 - **Office** (`/pagarbook`) uploads PagarBook's *Attendance Muster Roll* Excel
   each morning (Reports -> Muster Roll Report, Staff Id column ticked, this
   cycle, Excel). `services/pagarbook_muster.py` parses it;
-  `routes/pagarbook.py` previews, then applies: it writes `status`, `ot_hours`,
+  `routes/pagarbook.py` applies it: it writes `status`, `ot_hours`,
   `pb_state`, `punch_in/out`, `worked_minutes` onto the same attendance rows,
   keeping project/work/supervisor. Idempotent - re-uploading refreshes.
   PagarBook writes one sheet per team; every sheet is read, and linked workers
   missing from the file are listed.
+  - **One step, asks as little as possible** (owner's choice, 2027-01):
+    choosing the file applies it at once (no Check/Apply), and the result
+    says what was done. `/preview` still exists but the page doesn't use it.
+  - A present worker nobody tagged gets their **last project from a real tag**
+    (supervisor's or office's, never another filled-in one) up to 7 days back
+    (`AUTO_PROJECT_DAYS`), with its work; `attendance.project_auto` marks it.
+    A filled-in row is not a tag: the supervisor roster treats it as untagged,
+    it never needs `take_over`, and any real tag (supervisor save, office
+    assign-project) clears the flag. If PagarBook later says absent, the
+    filled-in project is cleared. Only days with no recent tag are left under
+    "Present, no project".
 - **New workers are created in PagarBook and enter our app from this upload**:
-  the preview lists daily staff no worker is linked to, and the office either
-  links them to an existing worker (another spelling) or adds them with
-  designation, team and day rate. Staff ID and name come from the file.
+  the result lists daily staff no worker is linked to, and the office either
+  links them to an existing worker (another spelling), adds them with
+  designation, team and day rate, or marks them "not a worker here"
+  (`pagarbook_ignored_staff`: never asked about again; "ask again" undoes it).
+  The file is then applied again by itself. Staff ID and name come from the
+  file.
 - Rules: `1P`->P, `A`->A, `WO`->A unless punched in (there is no paid weekly
   off); half days are listed, not applied. OT = time before 09:00 + after 18:00,
   every day incl. Sunday, **rounded down to 0.5h**, computed from the punches
@@ -147,9 +161,11 @@ tinted home rows, side stripes, coloured counts and job tags).
 - `GET /teams` - List selectable teams (models.TEAMS + any ad-hoc values)
 
 **PagarBook** (`/api/pagarbook/`):
-- `POST preview` / `POST apply` - Muster Roll upload (multipart `file`)
+- `POST apply` - Muster Roll upload (multipart `file`); `POST preview` is the
+  same plan without writing
+- `DELETE ignored/<staff_id>` - ask about an ignored PagarBook staff again
 - `GET checks` - present-no-project, tagged-no-punch, not-yet-uploaded lists
-- `POST workers` - add/link the upload's new workers (all or nothing)
+- `POST workers` - add/link/ignore the upload's new workers (all or nothing)
 - `GET day/<date>` - everyone present that day with project and supervisor
 - `POST assign-project` - set or correct project on present days (never presence/OT)
 - `GET uploads` - last 10 uploads

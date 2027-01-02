@@ -100,6 +100,7 @@ def run_migrations(app):
                 ('punch_out', 'VARCHAR(5) NULL'),
                 ('worked_minutes', 'INTEGER NULL'),
                 ('pb_synced_at', 'DATETIME NULL'),
+                ('project_auto', 'BOOLEAN NOT NULL DEFAULT 0'),
             ):
                 if col not in columns:
                     db.session.execute(text(f'ALTER TABLE attendance ADD COLUMN {col} {ddl}'))

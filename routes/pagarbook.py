@@ -10,8 +10,14 @@ Who does what (decided 2026-12-18):
     supervisors tagged, so every existing summary, salary view and the finance
     app's feed keep working unchanged.
 
-Upload is two steps - /preview (reads the file, changes nothing) and /apply
-(the same file again, writes) - so the office sees what will change first.
+Upload is one step since 2027-01: the page sends the file straight to /apply,
+which writes and then shows what it did. (/preview still exists: the same
+plan, nothing written.) It should ask the office as little as possible:
+  * a present worker nobody tagged gets their last project from a
+    supervisor's tag (up to AUTO_PROJECT_DAYS back), marked project_auto;
+  * staff the office said are not workers here are never asked about again.
+Only what the app cannot know is left: a new person's pay, and present days
+with no recent project to carry.
 """
 import json
 import os
@@ -23,7 +29,7 @@ from difflib import SequenceMatcher
 from flask import Blueprint, request, jsonify
 from sqlalchemy import or_
 
-from models import db, Attendance, Supervisor, Worker, PagarbookUpload, TEAMS
+from models import db, Attendance, Supervisor, Worker, PagarbookUpload, PagarbookIgnoredStaff, TEAMS
 from routes.attendance import ist_now, create_worker, _recalculate_monthly_salaries
 from services.pagarbook_muster import parse_muster, MusterError, DayRecord
 from services.projects_registry import get_projects, ProjectsRegistryError
@@ -31,6 +37,9 @@ from services.projects_registry import get_projects, ProjectsRegistryError
 pagarbook_bp = Blueprint('pagarbook', __name__)
 
 MAX_UPLOAD_BYTES = 5 * 1024 * 1024
+
+# How far back a present worker nobody tagged takes their project from.
+AUTO_PROJECT_DAYS = 7
 
 
 def start_date():
@@ -101,9 +110,13 @@ def _plan(muster):
     by_staff = {w.pagarbook_staff_id: w for w in
                 Worker.query.filter(Worker.pagarbook_staff_id.isnot(None)).all()}
 
-    skipped_monthly, unknown, no_staff_id = [], [], []
+    ignored_ids = {s.staff_id for s in PagarbookIgnoredStaff.query.all()}
+    skipped_monthly, unknown, no_staff_id, ignored = [], [], [], []
     for sid, name, stype in muster.staff:
         if sid in by_staff:
+            continue
+        if sid in ignored_ids:
+            ignored.append(f'{sid} {name}')
             continue
         if 'monthly' in (stype or '').lower():
             skipped_monthly.append(f'{sid} {name}')
@@ -174,9 +187,18 @@ def _plan(muster):
                             'project': cur.project or ''})
         if changed:
             counts['changed'] += 1
-        if r.status == 'P' and not (cur and cur.project):
-            counts['no_project'] += 1
         ops.append((w, r, cur, changed))
+
+    auto = _auto_projects(ops)
+    auto_list = []
+    for w, r, cur, _ in ops:
+        if r.status != 'P':
+            continue
+        if (w.id, r.date) in auto:
+            auto_list.append({'date': r.date.isoformat(), 'name': w.name,
+                              'project': auto[(w.id, r.date)][0]})
+        elif not (cur and cur.project):
+            counts['no_project'] += 1
 
     summary = {
         'date_from': min((r.date for r in days), default=None),
@@ -189,6 +211,8 @@ def _plan(muster):
         'new_rows': counts['new_rows'],
         'not_applied': counts['not_applied'],
         'present_without_project': counts['no_project'],
+        'auto_filled': sorted(auto_list, key=lambda c: (c['date'], c['name'])),
+        'ignored_staff': ignored,
         'status_changes': sorted(changes, key=lambda c: (c['date'], c['name'])),
         'warnings': sorted(warnings, key=lambda c: (c['date'], c['name'])),
         'skipped_monthly_staff': skipped_monthly,
@@ -206,7 +230,39 @@ def _plan(muster):
     }
     for k in ('date_from', 'date_to'):
         summary[k] = summary[k].isoformat() if summary[k] else None
-    return ops, summary
+    return ops, summary, auto
+
+
+def _auto_projects(ops):
+    """{(worker_id, date): (project, work)} for present days nobody tagged.
+
+    The project is the worker's latest one from a real tag (a supervisor's or
+    the office's, never another filled-in one, so a guess can't carry itself
+    forward for ever) within AUTO_PROJECT_DAYS before that day. Crews mostly
+    stay on one site for days, so this is right far more often than not, and
+    a wrong one is easy to correct under "Correct a day". Pure: reads only.
+    """
+    want = [(w, r) for w, r, cur, _ in ops
+            if r.status == 'P' and not (cur and cur.project and not cur.project_auto)]
+    if not want:
+        return {}
+    lo = min(r.date for _, r in want) - timedelta(days=AUTO_PROJECT_DAYS)
+    hi = max(r.date for _, r in want)
+    tags = {}
+    for a in (Attendance.query
+              .filter(Attendance.worker_id.in_({w.id for w, _ in want}),
+                      Attendance.date >= lo, Attendance.date < hi,
+                      Attendance.status == 'P', Attendance.project_auto.is_(False),
+                      Attendance.project.isnot(None), Attendance.project != '')
+              .order_by(Attendance.date)):
+        tags.setdefault(a.worker_id, []).append(a)
+    out = {}
+    for w, r in want:
+        earlier = [a for a in tags.get(w.id, [])
+                   if r.date - timedelta(days=AUTO_PROJECT_DAYS) <= a.date < r.date]
+        if earlier:
+            out[(w.id, r.date)] = (earlier[-1].project, earlier[-1].work)
+    return out
 
 
 @pagarbook_bp.route('/api/pagarbook/preview', methods=['POST'])
@@ -214,7 +270,7 @@ def preview_upload():
     try:
         _, data = _read_upload()
         muster = parse_muster(data, ist_now().date())
-        _, summary = _plan(muster)
+        _, summary, _ = _plan(muster)
     except MusterError as e:
         return jsonify({'error': str(e)}), 400
     return jsonify(summary)
@@ -225,7 +281,7 @@ def apply_upload():
     try:
         filename, data = _read_upload()
         muster = parse_muster(data, ist_now().date())
-        ops, summary = _plan(muster)
+        ops, summary, auto = _plan(muster)
     except MusterError as e:
         return jsonify({'error': str(e)}), 400
 
@@ -242,6 +298,14 @@ def apply_upload():
         cur.punch_out = r.punch_out
         cur.worked_minutes = r.worked_minutes
         cur.pb_synced_at = now
+        if (w.id, r.date) in auto:
+            cur.project, work = auto[(w.id, r.date)]
+            cur.work = work or cur.work
+            cur.project_auto = True
+        elif r.status != 'P' and cur.project_auto:
+            # Filled in on an earlier upload, but PagarBook now says absent.
+            cur.project = cur.work = None
+            cur.project_auto = False
         affected.add((w.id, r.date.year, r.date.month))
 
     if ops:
@@ -252,7 +316,8 @@ def apply_upload():
             days_written=len(ops),
             days_changed=summary['days_changed'],
             summary=json.dumps({k: v for k, v in summary.items()
-                                if k not in ('status_changes', 'warnings', 'unlinked_workers')}),
+                                if k not in ('status_changes', 'warnings', 'unlinked_workers',
+                                             'auto_filled')}),
         ))
     db.session.commit()
     _recalculate_monthly_salaries(affected)
@@ -266,15 +331,17 @@ def add_workers():
     how face-punch workers are added; PagarBook is where they are created).
 
     Each item is either linked to a worker we already have (`worker_id`: only
-    the Staff ID is set, their pay and team stay as they are) or created with
-    the designation, team and day rate the office filled in. All or nothing, so
-    a mistake on one row never leaves the list half added.
+    the Staff ID is set, their pay and team stay as they are), created with
+    the designation, team and day rate the office filled in, or (`ignore`)
+    put on the list of staff who are not workers here, so no upload asks about
+    them again. All or nothing, so a mistake on one row never leaves the list
+    half added.
     """
     items = (request.get_json() or {}).get('workers') or []
     if not items:
         return jsonify({'error': 'Nothing to add.'}), 400
 
-    errors, seen_ids, seen_workers, added, linked = {}, set(), set(), [], []
+    errors, seen_ids, seen_workers, added, linked, ignore = {}, set(), set(), [], [], []
     for it in items:
         sid = str(it.get('staff_id') or '').strip()
         name = str(it.get('name') or '').strip()
@@ -288,6 +355,9 @@ def add_workers():
             continue
         seen_ids.add(sid)
 
+        if it.get('ignore'):
+            ignore.append((sid, name))
+            continue
         if it.get('worker_id'):
             w = db.session.get(Worker, it['worker_id'])
             if w is None:
@@ -318,8 +388,21 @@ def add_workers():
         w.active = True  # an archived worker who is punching again is back
     for args in added:
         create_worker(*args)
+    for sid, name in ignore:
+        if db.session.get(PagarbookIgnoredStaff, sid) is None:
+            db.session.add(PagarbookIgnoredStaff(staff_id=sid, name=name))
     db.session.commit()
-    return jsonify({'added': len(added), 'linked': len(linked)}), 201
+    return jsonify({'added': len(added), 'linked': len(linked), 'ignored': len(ignore)}), 201
+
+
+@pagarbook_bp.route('/api/pagarbook/ignored/<staff_id>', methods=['DELETE'])
+def unignore_staff(staff_id):
+    """Ask about this PagarBook staff member again on the next upload."""
+    row = db.session.get(PagarbookIgnoredStaff, staff_id)
+    if row is not None:
+        db.session.delete(row)
+        db.session.commit()
+    return jsonify({'staff_id': staff_id})
 
 
 @pagarbook_bp.route('/api/pagarbook/uploads', methods=['GET'])
@@ -337,6 +420,7 @@ def _row(a, names):
         'punch_out': a.punch_out,
         'project': a.project or '',
         'ot_hours': float(a.ot_hours or 0),
+        'auto': bool(a.project_auto),
     }
 
 
@@ -428,6 +512,7 @@ def assign_project():
         if a is None or a.status != 'P' or not start_date() <= d <= ist_now().date():
             continue
         a.project = project
+        a.project_auto = False
         if data.get('work'):
             a.work = data['work']
         done += 1
