@@ -70,13 +70,14 @@ there. The app now splits the job:
   feed read the same attendance rows, so they need no change.
 - One-off enrolment: `scripts/pagarbook_enroll.py` (dry run by default).
 - **The 6 AM robot** (`robot/`, since 2027-01; PagarBook has no API yet): a
-  Railway cron service `pagarbook-robot` (`robot/railway.json`, 00:30 UTC)
+  Railway cron service `pagarbook-robot` (`robot/Dockerfile`; cron
+  `30 0 * * *` UTC, set on the service - Railway dropped railway.json)
   drives web.pagarbook.com in headless Chromium - Muster Roll, yesterday's
   salary cycle, Excel - and posts the file to `/api/pagarbook/apply` with
   `X-Robot-Key` (`PAGARBOOK_ROBOT_KEY`, 32+ chars, same value on both
   services; it opens that one endpoint only). Its PagarBook sign-in is
   `PAGARBOOK_SESSION`, set by `robot/pagarbook_login.py` (owner signs in with
-  OTP; lasts a year). A failed run exits 1; the office then uploads by hand.
+  OTP; lasts a year), which also makes the robot key the first time. A failed run exits 1; the office then uploads by hand.
 
 ### Sign-in
 
