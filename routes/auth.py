@@ -33,6 +33,9 @@ SUPERVISOR_ALLOWED = {
     'attendance.mark_attendance', 'attendance.delete_attendance',
 }
 
+# What the 6 AM PagarBook robot may call, with the X-Robot-Key header.
+ROBOT_ALLOWED = {'pagarbook.apply_upload'}
+
 # Pay never leaves the server for a supervisor, whichever endpoint returns it.
 PAY_FIELDS = {'base_salary_per_day', 'monthly_salaried', 'salary',
               'total_salary', 'labor_cost'}
@@ -91,9 +94,18 @@ def current_role():
     return role
 
 
+def robot_key_ok():
+    """True when the request carries the PagarBook robot's key."""
+    key = (current_app.config.get('PAGARBOOK_ROBOT_KEY') or '').strip()
+    given = request.headers.get('X-Robot-Key', '')
+    return len(key) >= 32 and hmac.compare_digest(given.encode(), key.encode())
+
+
 def check_access():
     """before_request: let the request through, or send it to sign-in."""
     g.role = current_role()
+    if request.endpoint in ROBOT_ALLOWED and robot_key_ok():
+        return None
     # An unknown URL has no endpoint; it falls through to the sign-in check.
     if request.endpoint in PUBLIC or g.role == OFFICE:
         return None

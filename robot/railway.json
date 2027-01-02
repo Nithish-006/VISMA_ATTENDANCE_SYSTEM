@@ -1,0 +1,12 @@
+{
+  "$schema": "https://railway.com/railway.schema.json",
+  "build": {
+    "builder": "DOCKERFILE",
+    "dockerfilePath": "robot/Dockerfile",
+    "watchPatterns": ["robot/**"]
+  },
+  "deploy": {
+    "cronSchedule": "30 0 * * *",
+    "restartPolicyType": "NEVER"
+  }
+}
