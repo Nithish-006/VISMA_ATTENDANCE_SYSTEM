@@ -78,6 +78,11 @@ class Config:
     # rather than running open — security must be opted into explicitly.
     FINANCE_API_KEY = os.environ.get('FINANCE_API_KEY')
 
+    # The 6 AM PagarBook robot (robot/pagarbook_robot.py) sends the Muster Roll
+    # with this key in X-Robot-Key. It opens /api/pagarbook/apply and nothing
+    # else. Unset (or shorter than 32 characters): the robot is refused.
+    PAGARBOOK_ROBOT_KEY = os.environ.get('PAGARBOOK_ROBOT_KEY')
+
     # Read-only connection to the shared VISMA projects registry (may be None
     # if not configured; the registry service handles that case explicitly).
     PROJECTS_DB_URL = get_projects_db_url()
