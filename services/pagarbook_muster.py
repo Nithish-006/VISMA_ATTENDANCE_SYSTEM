@@ -228,16 +228,25 @@ def _parse_sheet(title, rows, h, today, out):
             in_min, out_min = _hm(pin), _hm(pout)
 
             status, note = None, None
-            m = re.fullmatch(r'(\d+(?:\.\d+)?)P', state, re.I)
+            # PagarBook joins two marks for work on a weekly off or holiday:
+            # "WO,P" (seen on Sunday 27-12-2026). The day-off part adds
+            # nothing - there is no paid weekly off - so read the other mark.
+            key = state
+            parts = [p.strip() for p in state.split(',') if p.strip()]
+            if len(parts) > 1:
+                rest = [p for p in parts if p.upper() not in ('WO', 'H', 'HO', 'PH')]
+                if len(rest) == 1:
+                    key = rest[0]
+            m = re.fullmatch(r'(\d+(?:\.\d+)?)?P', key, re.I)
             if m:
-                weight = float(m.group(1))
+                weight = float(m.group(1) or 1)
                 if weight >= 1:
                     status = 'P'
                 else:
                     note = f'Half day ({state}) in PagarBook - not applied, check with the supervisor'
-            elif state.upper() == 'A':
+            elif key.upper() == 'A':
                 status = 'A'
-            elif state.upper() in ('WO', 'H', 'HO', 'PH'):
+            elif key.upper() in ('WO', 'H', 'HO', 'PH'):
                 # Weekly off / holiday. There is no paid weekly off: a day only
                 # counts if the worker actually punched in.
                 status = 'P' if in_min is not None else 'A'
