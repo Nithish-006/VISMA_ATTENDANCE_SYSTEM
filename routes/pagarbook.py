@@ -280,10 +280,33 @@ def preview_upload():
 def apply_upload():
     try:
         filename, data = _read_upload()
-        muster = parse_muster(data, ist_now().date())
-        ops, summary, auto = _plan(muster)
+        return jsonify(_apply(filename, data))
     except MusterError as e:
         return jsonify({'error': str(e)}), 400
+
+
+@pagarbook_bp.route('/api/pagarbook/reapply', methods=['POST'])
+def reapply_last():
+    """Apply the newest upload's file again: after the office adds a new
+    person, their days come in without anyone finding the file."""
+    last = PagarbookUpload.query.order_by(PagarbookUpload.id.desc()).first()
+    if last is None or not last.file_data:
+        return jsonify({'error': 'No stored Muster Roll. Upload one by hand.'}), 400
+    if not _made_today(last):
+        # Read again on a later day, the file's last day (then still "today",
+        # so blank) would turn everyone absent.
+        return jsonify({'error': "The stored Muster Roll is from an earlier day. Their days come in with the next upload."}), 400
+    try:
+        return jsonify(_apply(last.filename or 'Muster Roll.xlsx', last.file_data))
+    except MusterError as e:
+        return jsonify({'error': str(e)}), 400
+
+
+def _apply(filename, data):
+    """Write the Muster Roll onto attendance and log the upload. Raises
+    MusterError for a file that can't be read."""
+    muster = parse_muster(data, ist_now().date())
+    ops, summary, auto = _plan(muster)
 
     now = datetime.utcnow()
     affected = set()
@@ -308,7 +331,10 @@ def apply_upload():
             cur.project_auto = False
         affected.add((w.id, r.date.year, r.date.month))
 
-    if ops:
+    if ops or summary['new_workers']:
+        # Only the newest upload keeps its file.
+        PagarbookUpload.query.filter(PagarbookUpload.file_data.isnot(None)).update(
+            {PagarbookUpload.file_data: None}, synchronize_session=False)
         db.session.add(PagarbookUpload(
             filename=filename[:255],
             date_from=summary['date_from'] and date.fromisoformat(summary['date_from']),
@@ -318,11 +344,12 @@ def apply_upload():
             summary=json.dumps({k: v for k, v in summary.items()
                                 if k not in ('status_changes', 'warnings', 'unlinked_workers',
                                              'auto_filled')}),
+            file_data=data,
         ))
     db.session.commit()
     _recalculate_monthly_salaries(affected)
     summary['applied'] = True
-    return jsonify(summary)
+    return summary
 
 
 @pagarbook_bp.route('/api/pagarbook/workers', methods=['POST'])
@@ -462,6 +489,66 @@ def checks():
         'no_punch': [_row(a, names) for a in no_punch],
         'not_uploaded': [_row(a, names) for a in not_uploaded],
         'last_upload': last.to_dict() if last else None,
+    })
+
+
+# The robot uploads at 06:00; after this the office hears if it didn't.
+UPLOAD_DUE = (6, 45)
+
+
+def _made_today(upload):
+    """Uploaded today, IST (created_at is UTC)."""
+    return bool(upload and upload.created_at and
+                (upload.created_at + timedelta(hours=5, minutes=30)).date() == ist_now().date())
+
+
+@pagarbook_bp.route('/api/pagarbook/todo', methods=['GET'])
+def todo():
+    """What the office has to do today, for the pop-up on the home screen and
+    the one-by-one steps on the PagarBook page.
+
+    upload_missing - no upload yet today (after 06:45): the robot didn't run
+    new_workers    - people in the newest file who aren't here yet
+    no_project     - present days this month nobody tagged and none could be filled in
+    """
+    now = ist_now()
+    today = now.date()
+    last = PagarbookUpload.query.order_by(PagarbookUpload.id.desc()).first()
+    # Each morning's file reaches yesterday (today is never applied).
+    covered = db.session.query(db.func.max(PagarbookUpload.date_to)).scalar()
+    upload_missing = ((now.hour, now.minute) >= UPLOAD_DUE and today - timedelta(days=1) > start_date()
+                      and (covered is None or covered < today - timedelta(days=1)))
+
+    new_workers = []
+    if last and last.summary:
+        try:
+            stored = json.loads(last.summary).get('new_workers') or []
+        except ValueError:
+            stored = []
+        linked = {sid for (sid,) in db.session.query(Worker.pagarbook_staff_id)
+                  .filter(Worker.pagarbook_staff_id.isnot(None))}
+        ignored = {s.staff_id for s in PagarbookIgnoredStaff.query.all()}
+        new_workers = [w for w in stored if w['staff_id'] not in linked and w['staff_id'] not in ignored]
+
+    names = {w.id: w.name for w in Worker.query.all()}
+    # Yesterday's month only (the robot's cycle): older gaps stay under Daily checks.
+    no_project = Attendance.query.filter(
+        Attendance.date >= max(start_date(), (today - timedelta(days=1)).replace(day=1)), Attendance.status == 'P',
+        Attendance.pb_state.isnot(None),
+        or_(Attendance.project.is_(None), Attendance.project == '')
+    ).order_by(Attendance.date.desc()).all()
+
+    unlinked = Worker.query.filter(Worker.pagarbook_staff_id.is_(None), Worker.active.is_(True)) \
+        .order_by(Worker.name).all() if new_workers else []
+    return jsonify({
+        'upload_missing': upload_missing,
+        'last_upload': last.to_dict() if last else None,
+        'can_reapply': bool(last and last.file_data and _made_today(last)),
+        'new_workers': new_workers,
+        'unlinked_workers': [{'worker_id': w.id, 'name': w.name, 'designation': w.designation or '',
+                              'team': w.team or ''} for w in unlinked],
+        'no_project': [_row(a, names) for a in no_project],
+        'total': int(upload_missing) + len(new_workers) + len({a.date for a in no_project}),
     })
 
 

@@ -107,6 +107,14 @@ def run_migrations(app):
                     db.session.commit()
                     app.logger.info(f"Migration: added attendance.{col}")
 
+            # The newest Muster Roll file, kept so it can be applied again.
+            if 'pagarbook_upload' in inspector.get_table_names():
+                up_cols = {c['name'] for c in inspector.get_columns('pagarbook_upload')}
+                if 'file_data' not in up_cols:
+                    db.session.execute(text('ALTER TABLE pagarbook_upload ADD COLUMN file_data MEDIUMBLOB NULL'))
+                    db.session.commit()
+                    app.logger.info("Migration: added pagarbook_upload.file_data")
+
             # Per-month snapshot of the pay model. Stored on each salary row so a
             # later pay-type change can never rewrite how an earlier month was
             # paid. Backfilled once, right after the column is added: a month is

@@ -209,6 +209,7 @@ async function apply() {
         const s = await send('/api/pagarbook/apply');
         renderSummary(s);
         loadChecks();
+        if (window.guideAfterUpload) window.guideAfterUpload();
     } catch (e) {
         document.getElementById('pbResult').innerHTML = `<div class="pb-banner err">${esc(e.message)}</div>`;
     } finally {
@@ -349,10 +350,10 @@ async function loadTeams() {
     } catch (e) { teams = []; }
 }
 
-function setupCombo() {
-    const input = document.getElementById('projectSearch');
-    const hidden = document.getElementById('entryProject');
-    const list = document.getElementById('projectComboList');
+function setupCombo(inputId = 'projectSearch', hiddenId = 'entryProject', listId = 'projectComboList') {
+    const input = document.getElementById(inputId);
+    const hidden = document.getElementById(hiddenId);
+    const list = document.getElementById(listId);
     const render = () => {
         const q = input.value.trim().toLowerCase();
         const hits = projects.filter(p => p.toLowerCase().includes(q)).slice(0, 50);
@@ -407,7 +408,6 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     result.addEventListener('change', e => { if (e.target.classList.contains('nw-who')) syncNewWorkerCards(); });
     setupCombo();
-    loadProjects();
-    loadTeams();
+    window.pbReady = Promise.all([loadProjects(), loadTeams()]);
     loadChecks();
 });

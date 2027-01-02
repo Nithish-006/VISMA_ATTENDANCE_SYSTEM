@@ -2,6 +2,25 @@
 
 {% block title %}Visma{% endblock %}
 
+{% block extra_css %}
+<style>
+    .todo-badge { display: none; margin-left: 8px; min-width: 24px; height: 24px; padding: 0 8px; border-radius: 999px;
+        background: var(--accent-fill); color: #fff; font-size: 0.8rem; font-weight: 700; line-height: 24px; text-align: center; vertical-align: middle; }
+    .todo-modal .modal-body { padding: 22px 24px 24px; }
+    .todo-lead { margin: 0 0 14px; color: var(--text-secondary); font-size: 0.95rem; }
+    .todo-items { list-style: none; margin: 0 0 20px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+    .todo-items li { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--border-light);
+        border-left: 4px solid var(--accent); border-radius: var(--radius-md); background: var(--bg-primary); color: var(--text-primary); font-weight: 600; }
+    .todo-items li.warn { border-left-color: var(--warning); }
+    .todo-items li .n { font-size: 1.3rem; font-weight: 700; min-width: 28px; text-align: center; color: var(--accent-text); }
+    .todo-items li.warn .n { color: var(--warning-text); }
+    .todo-items li small { display: block; font-weight: 500; color: var(--text-secondary); font-size: 0.82rem; margin-top: 2px; }
+    .todo-actions { display: flex; gap: 10px; }
+    .todo-actions .btn { height: 48px; flex: 1; font-size: 1rem; }
+    .todo-actions .btn-primary { flex: 2; }
+</style>
+{% endblock %}
+
 {% block content %}
 <div class="landing-page">
     <div class="landing-content">
@@ -63,7 +82,7 @@
                         </svg>
                     </div>
                     <div class="module-info">
-                        <h2 class="module-name">PagarBook Upload</h2>
+                        <h2 class="module-name">PagarBook Upload <span class="todo-badge" id="todoBadge"></span></h2>
                         <p class="module-desc">Office: daily Muster Roll upload &amp; checks</p>
                     </div>
                     <div class="module-arrow">
@@ -84,4 +103,68 @@
         </form>
     </footer>
 </div>
+{% endblock %}
+
+{% block scripts %}
+<!-- Office's morning to-do: what the 6 AM upload left for a person. -->
+<div id="todoModal" class="modal todo-modal" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="todoTitle">
+    <div class="modal-content modal-small">
+        <div class="modal-header">
+            <h2 id="todoTitle">Before you start</h2>
+            <button class="close-btn" type="button" id="todoClose" aria-label="Close">&times;</button>
+        </div>
+        <div class="modal-body">
+            <p class="todo-lead" id="todoLead"></p>
+            <ul class="todo-items" id="todoItems"></ul>
+            <div class="todo-actions">
+                <button class="btn btn-secondary" type="button" id="todoLater">Later</button>
+                <a class="btn btn-primary" href="{{ url_for('pagarbook_page') }}?guide=1" id="todoStart">Start</a>
+            </div>
+        </div>
+    </div>
+</div>
+<script>
+(async function () {
+    let t;
+    try {
+        const res = await fetch('/api/pagarbook/todo');
+        if (!res.ok) return;
+        t = await res.json();
+    } catch (e) { return; }
+    if (!t.total) return;
+    const badge = document.getElementById('todoBadge');
+    badge.textContent = t.total; badge.style.display = 'inline-block';
+    badge.closest('a').href += '?guide=1';  // the card opens the same one-at-a-time list
+
+    const byDay = {};
+    t.no_project.forEach(r => { byDay[r.date] = (byDay[r.date] || 0) + 1; });
+    const dayList = Object.keys(byDay).sort();
+    const days = dayList.length;
+    const dayName = d => new Date(d + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+    const items = [];
+    if (t.upload_missing) items.push(['warn', '!', "The 6 AM upload didn't come in", 'Upload the Muster Roll by hand']);
+    if (t.new_workers.length) items.push(['', t.new_workers.length,
+        `New ${t.new_workers.length === 1 ? 'person' : 'people'} in PagarBook`, t.new_workers.map(w => w.name).join(', ')]);
+    if (days) items.push(['', days,
+        `Day${days === 1 ? '' : 's'} with workers but no project`,
+        dayList.slice(0, 4).map(d => `${dayName(d)}: ${byDay[d]} worker${byDay[d] === 1 ? '' : 's'}`).join(' · ') + (days > 4 ? ' …' : '')]);
+    const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    document.getElementById('todoItems').innerHTML = items.map(([cls, n, title, sub]) =>
+        `<li class="${cls}"><span class="n">${esc(n)}</span><span>${esc(title)}<small>${esc(sub)}</small></span></li>`).join('');
+    document.getElementById('todoLead').textContent =
+        `This morning's PagarBook upload needs ${t.total === 1 ? 'one answer' : t.total + ' answers'} from you. We'll go one at a time.`;
+
+    // Once per sign-in day: "Later" keeps it closed until tomorrow's list.
+    const key = 'todoLater:' + new Date().toDateString() + ':' + t.total;
+    if (sessionStorage.getItem(key)) return;
+    const modal = document.getElementById('todoModal');
+    const close = () => { modal.style.display = 'none'; sessionStorage.setItem(key, '1'); };
+    document.getElementById('todoLater').addEventListener('click', close);
+    document.getElementById('todoClose').addEventListener('click', close);
+    modal.addEventListener('click', e => { if (e.target === modal) close(); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+    modal.style.display = 'flex';
+    document.getElementById('todoStart').focus();
+})();
+</script>
 {% endblock %}

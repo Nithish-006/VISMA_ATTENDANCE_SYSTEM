@@ -223,6 +223,9 @@ class PagarbookUpload(db.Model):
     days_written = db.Column(db.Integer, default=0)
     days_changed = db.Column(db.Integer, default=0)
     summary = db.Column(db.Text)  # JSON: counts + warnings shown at upload time
+    # The file itself, kept on the newest upload only, so the office can add a
+    # new person later (the robot uploads at 6 AM) and their days come in at once.
+    file_data = db.Column(db.LargeBinary(length=16 * 1024 * 1024))
     created_at = db.Column(db.DateTime, server_default=db.func.now())
 
     def to_dict(self):

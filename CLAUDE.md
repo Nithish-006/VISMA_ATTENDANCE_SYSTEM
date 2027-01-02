@@ -78,6 +78,17 @@ there. The app now splits the job:
   services; it opens that one endpoint only). Its PagarBook sign-in is
   `PAGARBOOK_SESSION`, set by `robot/pagarbook_login.py` (owner signs in with
   OTP; lasts a year), which also makes the robot key the first time. A failed run exits 1; the office then uploads by hand.
+- **Office morning to-do** (owner's choice, 2027-01): what an upload leaves for
+  a person is shown on the office home screen as a pop-up ("Before you start")
+  and a count on the PagarBook card, from `GET /api/pagarbook/todo`:
+  the 6 AM upload missing (after 06:45, no file reaching yesterday), new people
+  from the newest upload's stored summary, and days in yesterday's month with
+  present workers but no project. Start opens `/pagarbook?guide=1`
+  (`static/js/pagarbook-guide.js`), one thing at a time with "N of M" and Skip.
+  The newest upload keeps its file (`pagarbook_upload.file_data`); once the new
+  people are answered, `POST /api/pagarbook/reapply` applies it again so their
+  days come in - only on the day it was uploaded (a day later its last day,
+  then blank, would turn everyone absent).
 
 ### Sign-in
 
@@ -178,6 +189,8 @@ tinted home rows, side stripes, coloured counts and job tags).
 - `GET day/<date>` - everyone present that day with project and supervisor
 - `POST assign-project` - set or correct project on present days (never presence/OT)
 - `GET uploads` - last 10 uploads
+- `GET todo` - the office's morning list (home pop-up, guided mode)
+- `POST reapply` - apply the newest stored file again (same IST day only)
 
 **Salary** (`/api/`):
 - `GET /salary` - All salaries with totals
